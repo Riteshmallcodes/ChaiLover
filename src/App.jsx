@@ -29,11 +29,23 @@ import {
   totals,
   undoChai,
 } from './lib/chaiStore.js';
+import {
+  buildScoreUrl,
+  normalizeBoard,
+  parseScoreHash,
+  rankBoard,
+  rankEntries,
+  removeEntry,
+  upsertEntry,
+} from './lib/leaderboard.js';
+import { isGlobalLeaderboardConfigured } from './lib/leaderboardConfig.js';
+import { fetchGlobalBoard, getPlayerId, pushGlobalScore } from './lib/globalLeaderboard.js';
 import { loadPourSong, playClink, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
 import { downloadReceiptImage, shareReceiptImage } from './lib/receiptImage.js';
 
 const DATA_KEY = 'chai-lover:data:v1';
 const SETTINGS_KEY = 'chai-lover:settings:v1';
+const BOARD_KEY = 'chai-lover:leaderboard:v1';
 const GITHUB_URL = 'https://github.com/Riteshmallcodes/ChaiLover';
 
 function loadJson(key, fallback) {
@@ -60,6 +72,14 @@ function systemTheme() {
 export default function App() {
   const [state, setState] = useState(() => normalizeState(loadJson(DATA_KEY, null)));
   const [settings, setSettings] = useState(() => normalizeSettings(loadJson(SETTINGS_KEY, {})));
+  // Friends' scores, received through share links. Your own row is derived
+  // live from your counter, so it is never stored here.
+  const [board, setBoard] = useState(() => normalizeBoard(loadJson(BOARD_KEY, [])));
+  // Global board (Supabase) rows once loaded; null = not live, in which
+  // case the share-link board above is what shows.
+  const [globalRows, setGlobalRows] = useState(null);
+  const [globalLoading, setGlobalLoading] = useState(() => isGlobalLeaderboardConfigured());
+  const [playerId] = useState(() => getPlayerId());
   const [today, setToday] = useState(() => dateKey());
   const [burstKey, setBurstKey] = useState(0);
   const [pouring, setPouring] = useState(false);
@@ -80,6 +100,7 @@ export default function App() {
 
   useEffect(() => saveJson(DATA_KEY, state), [state]);
   useEffect(() => saveJson(SETTINGS_KEY, settings), [settings]);
+  useEffect(() => saveJson(BOARD_KEY, board), [board]);
 
   // A new day should start a fresh count without a reload.
   useEffect(() => {
@@ -144,6 +165,29 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(''), 2800);
   }, []);
 
+  // A friend's score link (#score=...) adds their entry to this browser's
+  // leaderboard. The hash is cleared afterwards so a refresh stays quiet;
+  // opening the same link again just refreshes that person's row.
+  useEffect(() => {
+    const receiveScore = () => {
+      const entry = parseScoreHash(window.location.hash);
+      if (!entry) return;
+      setBoard((prev) => upsertEntry(prev, entry));
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      showToast(
+        entry.date === dateKey()
+          ? `${entry.name} ka score leaderboard me jud gaya — aaj ${entry.count} chai.`
+          : `${entry.name} ka purana score jud gaya (${entry.date} ka). Aaj ka naya link maango.`,
+      );
+      window.setTimeout(() => {
+        document.getElementById('leaderboard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 350);
+    };
+    receiveScore();
+    window.addEventListener('hashchange', receiveScore);
+    return () => window.removeEventListener('hashchange', receiveScore);
+  }, [showToast]);
+
   const day = state.days[today] || emptyDay();
   const todayCount = dayTotal(day);
   const stats = useMemo(() => totals(state, today), [state, today]);
@@ -158,6 +202,64 @@ export default function App() {
   const remaining = remainingToday(state, today);
   const goalReached = todayCount >= settings.goal;
   const maxBar = Math.max(DAILY_LIMIT, ...week.map((d) => d.total));
+
+  // Leaderboard rows. Global (Supabase) when configured and reachable;
+  // otherwise the share-link board: friends' entries + your live score.
+  const myEntry = settings.name
+    ? { name: settings.name, count: todayCount, streak: streakDays, total: stats.all, date: today }
+    : null;
+  const globalLive = globalRows !== null;
+  const boardRows = globalLive
+    ? rankEntries(
+        [
+          ...globalRows.filter((row) => row.id !== playerId),
+          ...(myEntry && playerId ? [{ ...myEntry, id: playerId }] : []),
+        ],
+        today,
+      ).map((row) => ({ ...row, isMe: Boolean(playerId) && row.id === playerId }))
+    : rankBoard(myEntry ? upsertEntry(board, myEntry) : board, today).map((row) => ({
+        ...row,
+        isMe: Boolean(settings.name) && row.name.toLowerCase() === settings.name.toLowerCase(),
+      }));
+  const friendCount = boardRows.filter((row) => !row.isMe).length;
+  // Podium: aaj ke top 3. Baaki sab elegant list me, rank podium ke baad se.
+  const podiumRows = boardRows.filter((row) => row.isToday).slice(0, 3)
+    .map((row, i) => ({ ...row, rank: i + 1 }));
+  const podiumOrder = [podiumRows[1], podiumRows[0], podiumRows[2]].filter(Boolean);
+  const listRows = boardRows.slice(podiumRows.length);
+
+  const refreshGlobalBoard = useCallback(async () => {
+    if (!isGlobalLeaderboardConfigured()) return;
+    try {
+      setGlobalRows(await fetchGlobalBoard());
+    } catch {
+      setGlobalRows(null); // server unreachable: share-link board takes over
+    } finally {
+      setGlobalLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshGlobalBoard();
+  }, [refreshGlobalBoard]);
+
+  // Keep your one global row fresh as your count, streak or name changes.
+  const myName = settings.name;
+  useEffect(() => {
+    if (!isGlobalLeaderboardConfigured() || !playerId || !myName) return undefined;
+    const timer = window.setTimeout(() => {
+      pushGlobalScore(playerId, {
+        name: myName,
+        count: todayCount,
+        streak: streakDays,
+        total: stats.all,
+        date: today,
+      })
+        .then(() => refreshGlobalBoard())
+        .catch(() => {});
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [playerId, myName, todayCount, streakDays, stats.all, today, refreshGlobalBoard]);
 
   const setSetting = (patch) => setSettings((prev) => normalizeSettings({ ...prev, ...patch }));
 
@@ -222,6 +324,53 @@ export default function App() {
     }
   };
 
+  const scoreLink = () => (myEntry ? buildScoreUrl(window.location.href, myEntry) : '');
+  const scoreMessage = () =>
+    `Meri aaj ki chai: ${todayCount} cup, streak ${streakDays} din. ` +
+    'Mera score leaderboard me dekho, apna score bhi bhejo — dekhte hain aaj ka Chai Champion kaun hai:';
+
+  const requireName = () => {
+    if (settings.name) return true;
+    showToast('Pehle apna naam likho, phir score share hoga.');
+    document.getElementById('leaderboard-name')?.focus();
+    return false;
+  };
+
+  const handleShareScore = async () => {
+    if (!requireName()) return;
+    const url = scoreLink();
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Chai Lover Leaderboard', text: scoreMessage(), url });
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return; // user closed the share sheet
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`${scoreMessage()} ${url}`);
+      showToast('Score link copy ho gaya — dost ko bhej do.');
+    } catch {
+      showToast('Link copy nahi hua. WhatsApp wala button try karo.');
+    }
+  };
+
+  const handleWhatsAppScore = () => {
+    if (!requireName()) return;
+    const text = encodeURIComponent(`${scoreMessage()} ${scoreLink()}`);
+    window.open(`https://wa.me/?text=${text}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleCopyScore = async () => {
+    if (!requireName()) return;
+    try {
+      await navigator.clipboard.writeText(scoreLink());
+      showToast('Score link copy ho gaya — dost ko bhej do.');
+    } catch {
+      showToast('Link copy nahi hua is browser me.');
+    }
+  };
+
   const handleMusicChoice = (id) => {
     setSetting({ music: id });
     if (id === 'silent') {
@@ -268,7 +417,7 @@ export default function App() {
         onToggleTheme={() => setSetting({ theme: theme === 'dark' ? 'light' : 'dark' })}
       />
 
-      <main className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
         {/* Hero */}
         <section className="grid items-center gap-6 pt-8 lg:grid-cols-[1fr_1.15fr] lg:pt-12">
           <div>
@@ -322,7 +471,7 @@ export default function App() {
         </section>
 
         {/* Counter + receipt */}
-        <section id="counter" className="reveal scroll-mt-24 pt-12">
+        <section id="counter" className="reveal scroll-mt-24 pt-14 sm:pt-16">
           <p className="eyebrow">Today&apos;s counter</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">One tap per cup</h2>
 
@@ -536,8 +685,201 @@ export default function App() {
           </div>
         </section>
 
+        {/* Leaderboard — global (Supabase) jab configured ho, warna doston
+            wala share-link board. Dono me sirf asli entries. */}
+        <section id="leaderboard" className="reveal scroll-mt-24 pt-14 sm:pt-16">
+          <p className="eyebrow">Doston ka muqabla</p>
+          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">
+            Chai Leaderboard
+          </h2>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
+            {globalLive
+              ? 'Ye asli global leaderboard hai — jo bhi chai count karta hai, uska score yahan sabko dikhta hai. Naam likho, chai piyo, upar chadho.'
+              : 'Apna score link dost ko bhejo. Dost link kholega to tumhara score uske leaderboard me jud jayega, aur wo apna score wapas bhejega to uska yahan. Isme sirf asli dost hote hain, koi fake naam nahi.'}
+          </p>
+
+          <div className="card lb-card mt-6 overflow-hidden">
+            <div
+              className="flex flex-wrap items-center gap-3 border-b px-5 py-4 sm:px-6"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <div className="min-w-0">
+                <p className="font-display text-base font-bold">Aaj ka Chai Champion kaun?</p>
+                <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                  {globalLoading
+                    ? 'Leaderboard load ho raha hai…'
+                    : friendCount === 0
+                      ? 'Abhi board par sirf tum ho. Pehla dost jodo, muqabla shuru karo.'
+                      : globalLive
+                        ? `${boardRows.length} chai lover board par hain — aaj ki chai par ranking hai.`
+                        : `${friendCount} dost board par ${friendCount === 1 ? 'hai' : 'hain'} — aaj ki chai par ranking hai.`}
+                </p>
+              </div>
+              <div className="ml-auto flex items-center gap-2">
+                {globalLive && (
+                  <button
+                    type="button"
+                    onClick={refreshGlobalBoard}
+                    className="btn-ghost min-h-[40px] px-3.5 text-xs font-semibold"
+                  >
+                    Refresh
+                  </button>
+                )}
+                <span
+                  className="tabular rounded-full border px-3 py-1.5 text-xs font-bold"
+                  style={{ borderColor: 'var(--border)', background: 'var(--accent-soft)', color: 'var(--accent-strong)' }}
+                >
+                  {today}
+                </span>
+              </div>
+            </div>
+
+            {globalLoading ? (
+              <div className="space-y-3 px-5 py-6 sm:px-6" aria-label="Leaderboard load ho raha hai">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="flex items-center gap-3">
+                    <div className="lb-skeleton h-11 w-11 shrink-0 rounded-full" />
+                    <div className="flex-1 space-y-2">
+                      <div className="lb-skeleton h-3.5 w-2/5 rounded-full" />
+                      <div className="lb-skeleton h-3 w-3/5 rounded-full" />
+                    </div>
+                    <div className="lb-skeleton h-7 w-16 shrink-0 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            ) : boardRows.length > 0 ? (
+              <>
+                {podiumRows.length > 0 && (
+                  <div
+                    className="grid grid-cols-3 items-end gap-2 px-4 pb-2 pt-7 sm:gap-4 sm:px-8"
+                    aria-label="Aaj ke top teen chai lover"
+                  >
+                    {podiumOrder.map((row) => (
+                      <PodiumSpot key={row.id || row.name.toLowerCase()} row={row} />
+                    ))}
+                  </div>
+                )}
+                {listRows.length > 0 && (
+                  <ol className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                    {listRows.map((row, i) => {
+                      const rank = podiumRows.length + i + 1;
+                      return (
+                        <li
+                          key={row.id || row.name.toLowerCase()}
+                          className={`lb-row flex items-center gap-3 px-5 py-3.5 sm:gap-4 sm:px-6 ${row.isMe ? 'lb-row-me' : ''}`}
+                          style={{
+                            borderColor: 'var(--border)',
+                            opacity: row.isToday ? 1 : 0.55,
+                            animationDelay: `${Math.min(i, 10) * 55}ms`,
+                          }}
+                          aria-current={row.isMe ? 'true' : undefined}
+                        >
+                          <span
+                            className="tabular w-7 shrink-0 text-center font-display text-base font-extrabold"
+                            style={{ color: 'var(--muted)' }}
+                          >
+                            {rank}
+                          </span>
+                          <Avatar name={row.name} size={44} />
+                          <div className="min-w-0 flex-1">
+                            <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-display text-base font-bold leading-tight">
+                              <span className="max-w-full truncate">{row.name}</span>
+                              {row.isMe && <YouTag />}
+                            </p>
+                            <p className="tabular mt-0.5 flex flex-wrap items-center gap-x-2 text-xs" style={{ color: 'var(--muted)' }}>
+                              <span className="inline-flex items-center gap-1">
+                                <FlameIcon /> {row.streak} din streak
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>All time {row.total}</span>
+                              {!row.isToday && (
+                                <span>· score {formatBoardDate(row.date)} ka, aaj ka naya link maango</span>
+                              )}
+                            </p>
+                          </div>
+                          <CountPill row={row} />
+                          {!row.isMe && !globalLive && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBoard((prev) => removeEntry(prev, row.name));
+                                showToast(`${row.name} leaderboard se hata diya.`);
+                              }}
+                              className="btn-ghost grid h-10 w-10 shrink-0 place-items-center rounded-full text-base"
+                              aria-label={`${row.name} ko leaderboard se hatao`}
+                              title="Hatao"
+                            >
+                              ×
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </>
+            ) : (
+              <div className="px-5 py-10 text-center sm:px-6">
+                <EmptyKulhad />
+                <p className="mt-4 font-display text-lg font-bold">Kulhad khaali hai, board bhi</p>
+                <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
+                  Neeche apna naam likho aur score link dost ko bhejo. Dost jaise hi
+                  link kholega, tum dono ek dusre ke leaderboard par aa jaoge —
+                  phir dekho aaj ka Chai Champion kaun banta hai.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleShareScore}
+                  className="btn-primary mt-5 min-h-[48px] px-6"
+                >
+                  Share my score
+                </button>
+              </div>
+            )}
+
+            <div
+              className="border-t px-5 py-5 sm:px-6"
+              style={{ borderColor: 'var(--border)', background: 'var(--surface-2)' }}
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="sm:w-56">
+                  <label htmlFor="leaderboard-name" className="text-sm font-semibold">
+                    Tumhara naam
+                  </label>
+                  <input
+                    id="leaderboard-name"
+                    type="text"
+                    value={settings.name}
+                    maxLength={24}
+                    placeholder="e.g. Pawan"
+                    autoComplete="name"
+                    onChange={(e) => setSetting({ name: e.target.value })}
+                    className="field mt-1.5 w-full"
+                  />
+                </div>
+                <div className="grid flex-1 grid-cols-1 gap-2 min-[420px]:grid-cols-3">
+                  <button type="button" onClick={handleShareScore} className="btn-primary min-h-[48px] px-4">
+                    Share my score
+                  </button>
+                  <button type="button" onClick={handleWhatsAppScore} className="btn-ghost min-h-[48px] px-4 font-semibold">
+                    WhatsApp par bhejo
+                  </button>
+                  <button type="button" onClick={handleCopyScore} className="btn-ghost min-h-[48px] px-4 font-semibold">
+                    Copy link
+                  </button>
+                </div>
+              </div>
+              <p className="mt-3 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+                {globalLive
+                  ? 'Naam likhte hi tumhari entry global board par ban jati hai, aur har chai ke saath score khud update hota hai. Link dost ko bhejo taaki wo bhi board par aaye.'
+                  : 'Link me sirf naam, aaj ki chai, streak aur total jata hai — aur kuch nahi. Chai badhe to naya link bhej do, dost ke board par tumhara score khud update ho jayega.'}
+              </p>
+            </div>
+          </div>
+        </section>
+
         {/* Health */}
-        <section id="health" className="reveal scroll-mt-24 pt-14">
+        <section id="health" className="reveal scroll-mt-24 pt-14 sm:pt-16">
           <p className="eyebrow">Chai and your body</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">
             What {todayCount === 0 ? 'your chai' : `${todayCount} cup${todayCount === 1 ? '' : 's'}`} means today
@@ -654,7 +996,7 @@ export default function App() {
         </section>
 
         {/* Customize */}
-        <section id="customize" className="reveal scroll-mt-24 pt-14">
+        <section id="customize" className="reveal scroll-mt-24 pt-14 sm:pt-16">
           <p className="eyebrow">Make it yours</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">Customize</h2>
 
@@ -844,7 +1186,7 @@ export default function App() {
         </section>
 
         {/* FAQ */}
-        <section className="reveal pt-14">
+        <section className="reveal pt-14 sm:pt-16">
           <p className="eyebrow">Questions</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">Good to know</h2>
           <div className="card mt-6 divide-y" style={{ borderColor: 'var(--border)' }}>
@@ -859,6 +1201,10 @@ export default function App() {
             <Faq
               q="How are caffeine, sugar and calories estimated?"
               a="From your cup size and sugar choice: a small cutting glass is counted as about 30 mg of caffeine, a regular cup 45 mg and a large mug 70 mg. One teaspoon of sugar is about 4 g and 16 kcal. Real chai varies with strength and recipe, so treat the numbers as a guide, not a measurement."
+            />
+            <Faq
+              q="Leaderboard kaise kaam karta hai?"
+              a="Naam likho aur Share my score se link dost ko bhejo. Dost link kholega to tumhara score uske leaderboard me jud jayega, aur wo apna score wapas bhejega to uska tumhare yahan. Ranking aaj ki chai par hoti hai; purane din ka score grey dikhta hai taaki kal ki chai aaj ki na lage. Board me sirf asli dost hote hain — koi fake naam nahi."
             />
             <Faq
               q="How do I send my receipt to someone?"
@@ -923,6 +1269,12 @@ function Header({ theme, onToggleTheme }) {
         </a>
         <nav className="ml-auto flex items-center gap-2">
           <a
+            href="#leaderboard"
+            className="btn-ghost hidden min-h-[44px] items-center px-4 text-sm sm:inline-flex"
+          >
+            Leaderboard
+          </a>
+          <a
             href={GITHUB_URL}
             target="_blank"
             rel="noreferrer"
@@ -955,6 +1307,174 @@ function Toggle({ label, pressed, onClick }) {
       {label}
     </button>
   );
+}
+
+
+// ---- Leaderboard presentation helpers ----
+
+const AVATAR_TONES = [
+  ['#c97b12', '#8a4d08'],
+  ['#b4552d', '#7c3315'],
+  ['#3f8a4f', '#256b34'],
+  ['#a86408', '#6f3f04'],
+  ['#9c5a2e', '#63350f'],
+  ['#7a6a2f', '#4f4318'],
+  ['#b03a2e', '#75231b'],
+  ['#5d7a3a', '#3c5222'],
+];
+
+function avatarTone(name) {
+  let hash = 0;
+  for (const ch of String(name)) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  return AVATAR_TONES[hash % AVATAR_TONES.length];
+}
+
+function initialsOf(name) {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  const first = [...parts[0]][0] || '';
+  const second = parts.length > 1 ? [...parts[1]][0] || '' : '';
+  return (first + second).toUpperCase();
+}
+
+function Avatar({ name, size = 44, ring = null }) {
+  const [from, to] = avatarTone(name);
+  return (
+    <span
+      aria-hidden="true"
+      className="grid shrink-0 select-none place-items-center rounded-full font-display font-extrabold text-white"
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.round(size * 0.38),
+        background: `linear-gradient(145deg, ${from}, ${to})`,
+        boxShadow: ring
+          ? `0 0 0 2px var(--surface), 0 0 0 4px ${ring}, 0 6px 16px -6px ${ring}`
+          : 'inset 0 1px 0 rgba(255,255,255,0.35), 0 4px 12px -6px rgba(60,40,15,0.55)',
+        textShadow: '0 1px 2px rgba(0,0,0,0.35)',
+      }}
+    >
+      {initialsOf(name)}
+    </span>
+  );
+}
+
+function YouTag() {
+  return (
+    <span
+      className="rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide"
+      style={{ background: 'var(--accent)', color: '#1d1305' }}
+    >
+      You
+    </span>
+  );
+}
+
+function FlameIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="var(--terracotta)" aria-hidden="true" className="shrink-0">
+      <path d="M12 2c1 3.2-1.2 4.9-2.6 6.4C8.1 9.8 7 11.2 7 13.2A5 5 0 0 0 17 13.2c0-1.6-.7-2.9-1.6-4.2-.4 1-1 1.7-1.9 2.2C13.9 8.4 13.4 4.8 12 2Zm0 20a7 7 0 0 1-7-7c0-2.8 1.5-4.9 3-6.6C9.6 6.5 11.4 4.6 11.2 1c3.4 1.9 5.3 5 5.5 8.2.7-.6 1.3-1.4 1.7-2.4C20 8.4 19 10 19 12.6A7 7 0 0 1 12 22Z" transform="scale(0.92) translate(1 0)" />
+    </svg>
+  );
+}
+
+function CountPill({ row }) {
+  return (
+    <span
+      className="tabular shrink-0 rounded-full border px-3 py-1.5 text-center"
+      style={{
+        borderColor: row.isToday ? 'color-mix(in srgb, var(--accent) 45%, var(--border))' : 'var(--border)',
+        background: row.isToday ? 'var(--accent-soft)' : 'var(--surface-2)',
+      }}
+      aria-label={row.isToday ? `Aaj ${row.count} chai` : `Purana score ${row.count} chai`}
+    >
+      <span className="font-display text-base font-extrabold leading-none" style={{ color: 'var(--accent-strong)' }}>
+        {row.isToday ? row.count : '—'}
+      </span>
+      <span className="ml-1 text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
+        {row.isToday ? 'chai aaj' : `${row.count} purana`}
+      </span>
+    </span>
+  );
+}
+
+const MEDALS = {
+  1: { label: 'Champion', ring: '#e8b53a', pedestal: 'linear-gradient(180deg, #f3cd6b, #d9a521)', height: 64 },
+  2: { label: '2nd', ring: '#b9c0c9', pedestal: 'linear-gradient(180deg, #d7dde5, #aab4c0)', height: 44 },
+  3: { label: '3rd', ring: '#cd8a52', pedestal: 'linear-gradient(180deg, #e0a878, #b96f38)', height: 32 },
+};
+
+function CrownIcon() {
+  return (
+    <svg width="30" height="22" viewBox="0 0 30 22" aria-hidden="true" className="lb-crown">
+      <path d="M3 19 1.5 6.5 9 11l6-8 6 8 7.5-4.5L27 19Z" fill="#e8b53a" stroke="#b9821a" strokeWidth="1.4" strokeLinejoin="round" />
+      <circle cx="15" cy="14.5" r="1.8" fill="#b4552d" />
+      <circle cx="7.5" cy="15.5" r="1.3" fill="#3f8a4f" />
+      <circle cx="22.5" cy="15.5" r="1.3" fill="#3f8a4f" />
+    </svg>
+  );
+}
+
+function PodiumSpot({ row }) {
+  const medal = MEDALS[row.rank];
+  const champion = row.rank === 1;
+  return (
+    <div
+      className="lb-podium flex min-w-0 flex-col items-center text-center"
+      style={{ animationDelay: `${(3 - row.rank) * 90}ms` }}
+      aria-current={row.isMe ? 'true' : undefined}
+    >
+      <div className="flex h-7 items-end">{champion && <CrownIcon />}</div>
+      <div className={champion ? 'rounded-full lb-champion-glow' : undefined}>
+        <Avatar name={row.name} size={champion ? 68 : 54} ring={medal.ring} />
+      </div>
+      <p className="mt-2.5 flex max-w-full flex-wrap items-center justify-center gap-x-1.5 font-display text-sm font-bold leading-tight sm:text-base">
+        <span className="max-w-full truncate">{row.name}</span>
+        {row.isMe && <YouTag />}
+      </p>
+      <p className="tabular mt-1 inline-flex items-center gap-1 text-xs" style={{ color: 'var(--muted)' }}>
+        <FlameIcon /> {row.streak} din streak
+      </p>
+      <p className="tabular mt-1.5 font-display text-xl font-extrabold leading-none sm:text-2xl" style={{ color: 'var(--accent-strong)' }}>
+        {row.count}
+        <span className="ml-1 text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>
+          chai aaj
+        </span>
+      </p>
+      <div
+        className="mt-3 grid w-full place-items-center rounded-t-xl font-display text-lg font-extrabold"
+        style={{
+          height: medal.height,
+          background: medal.pedestal,
+          color: 'rgba(50,32,4,0.75)',
+          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -10px 18px -12px rgba(60,40,5,0.6)',
+          outline: row.isMe ? '2px solid var(--accent)' : undefined,
+          outlineOffset: row.isMe ? 2 : undefined,
+        }}
+        aria-label={`Rank ${row.rank}`}
+      >
+        {row.rank}
+      </div>
+    </div>
+  );
+}
+
+function EmptyKulhad() {
+  return (
+    <svg width="96" height="84" viewBox="0 0 96 84" className="mx-auto" role="img" aria-label="Khaali kulhad">
+      <path className="lb-steam" d="M38 26c0-4 3-5 3-9" fill="none" stroke="var(--muted)" strokeWidth="2.4" strokeLinecap="round" opacity="0.7" />
+      <path className="lb-steam" style={{ animationDelay: '0.7s' }} d="M50 26c0-4 3-5 3-9" fill="none" stroke="var(--muted)" strokeWidth="2.4" strokeLinecap="round" opacity="0.7" />
+      <path d="M24 34h48l-5.5 34a8 8 0 0 1-8 6.5h-21a8 8 0 0 1-8-6.5Z" fill="var(--terracotta)" opacity="0.9" />
+      <path d="M24 34h48l-1.6 10H25.6Z" fill="#000" opacity="0.14" />
+      <ellipse cx="48" cy="34" rx="24" ry="4.5" fill="var(--accent-soft)" stroke="var(--terracotta)" strokeWidth="2" />
+      <path d="M31 52c5 3 11 4.5 17 4.5S60 55 65 52" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" opacity="0.45" />
+    </svg>
+  );
+}
+
+function formatBoardDate(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
 function Faq({ q, a }) {

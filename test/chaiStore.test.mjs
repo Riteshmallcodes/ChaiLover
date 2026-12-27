@@ -239,3 +239,62 @@ test('receipt carries the user name when set', () => {
   assert.match(text, /Cardamom x 1/);
   assert.doesNotMatch(receiptText(s, 20, TODAY), /For:/);
 });
+
+// ---- Leaderboard (share-link board + global ranking) ----
+import {
+  buildScoreUrl,
+  decodeScore,
+  encodeScore,
+  normalizeBoard,
+  parseScoreHash,
+  rankBoard,
+  rankEntries,
+  removeEntry,
+  upsertEntry,
+} from '../src/lib/leaderboard.js';
+
+test('score link round-trips, Hindi naam ke saath bhi', () => {
+  const entry = { name: 'पवन कुमार', count: 5, streak: 12, total: 140, date: TODAY };
+  const url = buildScoreUrl('https://example.github.io/ChaiLover/#old', entry);
+  assert.match(url, /^https:\/\/example\.github\.io\/ChaiLover\/#score=/);
+  assert.deepEqual(parseScoreHash(new URL(url).hash), entry);
+  assert.deepEqual(decodeScore(encodeScore(entry)), entry);
+  assert.equal(parseScoreHash('#counter'), null);
+  assert.equal(decodeScore('not-a-score!!'), null);
+});
+
+test('score values are clamped to site rules', () => {
+  const entry = decodeScore(encodeScore({ name: 'Cheater', count: 99, streak: -3, total: 5, date: TODAY }));
+  assert.equal(entry.count, 15);
+  assert.equal(entry.streak, 0);
+  assert.equal(encodeScore({ name: '', count: 1, streak: 1, total: 1, date: TODAY }), '');
+});
+
+test('same dost update hota hai, duplicate nahi banta', () => {
+  let board = upsertEntry([], { name: 'Rahul', count: 2, streak: 3, total: 20, date: TODAY });
+  board = upsertEntry(board, { name: 'rahul', count: 4, streak: 3, total: 22, date: TODAY });
+  board = upsertEntry(board, { name: 'Rahul', count: 1, streak: 2, total: 10, date: '2026-12-26' });
+  assert.equal(board.length, 1);
+  assert.equal(board[0].count, 4);
+  assert.equal(normalizeBoard([{ name: 'X' }, null, 'junk']).length, 0);
+  assert.equal(removeEntry(board, 'RAHUL').length, 0);
+});
+
+test('aaj wale upar rank karte hain, purana score neeche grey zone me', () => {
+  const rows = rankBoard([
+    { name: 'KalWala', count: 15, streak: 30, total: 500, date: '2026-12-26' },
+    { name: 'AajKam', count: 1, streak: 1, total: 5, date: TODAY },
+    { name: 'AajZyada', count: 6, streak: 2, total: 40, date: TODAY },
+  ], TODAY);
+  assert.deepEqual(rows.map((r) => r.name), ['AajZyada', 'AajKam', 'KalWala']);
+  assert.equal(rows[2].isToday, false);
+});
+
+test('global board me same naam wale do log alag rows rahte hain', () => {
+  const rows = rankEntries([
+    { id: 'a', name: 'Pawan', count: 3, streak: 2, total: 10, date: TODAY },
+    { id: 'b', name: 'Pawan', count: 7, streak: 9, total: 90, date: TODAY },
+  ], TODAY);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].id, 'b');
+});

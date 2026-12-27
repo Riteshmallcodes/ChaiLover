@@ -18,7 +18,9 @@
 - **Animated tapri scene** — brass kettle on a blue flame, steaming clay kulhad, string lights, rain and evening modes, drawn on canvas at 60fps with no image assets
 - **Streaks and stats** — today, last 7 days, this month and all-time totals, plus a 7-day bar graph
 - **Dark and light themes** — slate surfaces, chai amber accent, hairline borders; follows your system preference
-- **Private by design** — everything is saved in `localStorage` on your device. No login, no backend, no tracking
+- **Chai Leaderboard** — a podium for today's top three, streak flames and your own highlighted row. Share your score link (WhatsApp / copy / system share) and a friend who opens it lands on your board, and you on theirs; ranking is by today's cups, and yesterday's score sinks greyed-out below so it never poses as today's. Only real friends, no fake users
+- **Global leaderboard ready** — point `src/lib/leaderboardConfig.js` at a free Supabase project and run `supabase/leaderboard.sql` there, and the same board becomes a true global leaderboard: one anonymous row per browser, public reads, writes only through a validating RPC (count capped at 15, nobody can edit anyone else's row). Until then the share-link board runs as the fallback
+- **Private by design** — counts are saved in `localStorage` on your device. No login, no tracking; the only thing that ever leaves the browser is the leaderboard score you choose to share
 
 ## How it works
 
@@ -36,7 +38,7 @@ npm run dev
 ## Test and build
 
 ```bash
-npm test        # unit tests for the limit, streaks, totals, health and settings
+npm test        # unit tests for the limit, streaks, totals, health, settings and leaderboard
 npm run build   # production build into docs/ for GitHub Pages
 ```
 

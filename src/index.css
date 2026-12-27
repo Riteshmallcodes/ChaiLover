@@ -45,6 +45,7 @@ html {
 }
 
 body {
+  overflow-x: clip;
   background: var(--bg);
   color: var(--text);
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -217,4 +218,63 @@ input[type='range'] {
   .reveal.in { transition: none; }
   .bar-fill { transition: none; }
   * { transition-duration: 0.01ms !important; }
+}
+
+/* ---- Leaderboard polish: podium, glass card, staggered rows ---- */
+.lb-card {
+  position: relative;
+  background:
+    radial-gradient(120% 90% at 50% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 55%),
+    var(--surface);
+}
+.lb-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 55%, transparent), transparent);
+  pointer-events: none;
+}
+@keyframes lb-row-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.lb-row { animation: lb-row-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.lb-row-me {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent) 5%, transparent));
+  box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+@keyframes lb-podium-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.lb-podium { animation: lb-podium-in 0.55s cubic-bezier(0.22, 1.2, 0.36, 1) both; }
+.lb-champion-glow {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, #e8b53a 65%, transparent),
+    0 10px 34px -8px color-mix(in srgb, #e8b53a 55%, transparent),
+    var(--shadow);
+}
+@keyframes lb-crown-bob {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-3px) rotate(4deg); }
+}
+.lb-crown { animation: lb-crown-bob 2.6s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes lb-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.lb-skeleton {
+  background: linear-gradient(100deg, var(--surface-2) 40%, color-mix(in srgb, var(--accent) 12%, var(--surface-2)) 50%, var(--surface-2) 60%);
+  background-size: 200% 100%;
+  animation: lb-shimmer 1.4s linear infinite;
+}
+@keyframes lb-steam {
+  0% { transform: translateY(0); opacity: 0; }
+  35% { opacity: 0.75; }
+  100% { transform: translateY(-7px); opacity: 0; }
+}
+.lb-steam { animation: lb-steam 2.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .lb-row, .lb-podium, .lb-crown, .lb-skeleton, .lb-steam { animation: none; }
 }
