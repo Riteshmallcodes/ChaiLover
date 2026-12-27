@@ -99,6 +99,7 @@ export default function App() {
   const [meta, setMeta] = useState(() => normalizeGameMeta(loadJson(GAME_KEY, null)));
   const [challenge, setChallenge] = useState(null);
   const [celebrationQueue, setCelebrationQueue] = useState([]);
+  const [sharingBadgeId, setSharingBadgeId] = useState(null);
   const [flamePopKey, setFlamePopKey] = useState(0);
   const badgeInitRef = useRef(false);
   const [burstKey, setBurstKey] = useState(0);
@@ -490,17 +491,38 @@ export default function App() {
 
   const siteUrl = (hash) => `${window.location.href.split('#')[0]}${hash}`;
 
-  const handleShareBadge = (badge) =>
-    shareText(
-      'Chai Lover Badge',
-      `I just earned the "${badge.name}" badge on Chai Lover. ${badge.shart} — come fill your own badge shelf:`,
-      siteUrl('#badges'),
-    );
+  // Badge share = ek khoobsurat honour-card image, website link ke saath.
+  // Image banane wala code lazy-load hota hai, pehle share par hi aata hai.
+  const handleShareBadge = async (badge) => {
+    if (!badge || sharingBadgeId) return;
+    setSharingBadgeId(badge.id);
+    try {
+      const { shareBadgeImage } = await import('./lib/badgeImage.js');
+      const result = await shareBadgeImage({
+        badge,
+        name: settings.name,
+        earnedOn: meta.badges[badge.id] || today,
+        streakDays,
+        totalChai: stats.all,
+        badgesEarned: BADGES.filter((b) => meta.badges[b.id]).length,
+        badgesTotal: BADGES.length,
+      });
+      if (result === 'shared') showToast('Badge image shared. Let the honour travel.');
+      if (result === 'downloaded-copied') {
+        showToast('Badge image downloaded and link copied — send both anywhere.');
+      }
+      if (result === 'downloaded') showToast('Badge image downloaded. Send it anywhere.');
+    } catch {
+      showToast('Could not create the badge image in this browser.');
+    } finally {
+      setSharingBadgeId(null);
+    }
+  };
 
-  const handleShareCelebration = (item) => {
+  const handleShareCelebration = async (item) => {
     if (item.kind === 'badge') {
       const badge = item.badge;
-      if (badge) handleShareBadge(badge);
+      if (badge) await handleShareBadge(badge);
     } else {
       shareText(
         'Chai Streak',
@@ -1042,7 +1064,7 @@ export default function App() {
             pehli chai. Jo badge milega wo chamak ke saath aayega aur yahan
             shelf me saj jayega. Band badge par uski shart likhi hai.
           </p>
-          <BadgeShelf earnedDates={meta.badges} onShareBadge={handleShareBadge} />
+          <BadgeShelf earnedDates={meta.badges} onShareBadge={handleShareBadge} sharingBadgeId={sharingBadgeId} />
         </section>
 
         {/* Tap game — 10 second kulhad challenge */}
@@ -1437,6 +1459,7 @@ export default function App() {
           }
           onClose={() => setCelebrationQueue((q) => q.slice(1))}
           onShare={handleShareCelebration}
+          sharing={Boolean(sharingBadgeId)}
         />
       )}
 

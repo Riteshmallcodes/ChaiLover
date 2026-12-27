@@ -491,3 +491,42 @@ test('global sanitizer dedupes by uuid keeping fresher', () => {
   assert.equal(rows.length, 1);
   assert.equal(rows[0].count, 8);
 });
+
+import {
+  BADGE_IMAGE_HEIGHT,
+  BADGE_IMAGE_WIDTH,
+  BADGE_SITE_URL,
+  badgeFileName,
+  badgeShareMode,
+  badgeShareText,
+  wrapLines,
+} from '../src/lib/badgeImage.js';
+
+test('badge share image is 4:5 and every badge shares with the site link', () => {
+  assert.equal(BADGE_IMAGE_WIDTH, 1080);
+  assert.equal(BADGE_IMAGE_HEIGHT, 1350);
+  assert.equal(BADGES.length, 14);
+  for (const badge of BADGES) {
+    const text = badgeShareText(badge, 'Pawan');
+    assert.ok(text.includes(badge.name), badge.id);
+    assert.ok(text.includes('Pawan'), badge.id);
+    assert.ok(text.includes(BADGE_SITE_URL), badge.id);
+    assert.match(badgeFileName(badge), /^chai-lover-badge-[0-9a-z-]+\.png$/);
+  }
+  assert.ok(badgeShareText(BADGES[0], '').startsWith('I just earned'));
+});
+
+test('badge share falls back to download plus copied link without file sharing', () => {
+  assert.equal(badgeShareMode({ canShareFiles: true }), 'share-file');
+  assert.equal(badgeShareMode({ canShareFiles: false }), 'download-copy');
+  assert.equal(badgeShareMode(), 'download-copy');
+});
+
+test('badge card text wraps inside the card width', () => {
+  const measure = (t) => t.length * 10;
+  const lines = wrapLines('Thirty days, thirty kulhad tales. Long live the sovereign of chai.', 300, measure);
+  assert.ok(lines.length >= 2);
+  for (const line of lines) assert.ok(measure(line) <= 300, line);
+  assert.deepEqual(wrapLines('', 300, measure), []);
+  assert.deepEqual(wrapLines('पवन कुमार', 300, measure), ['पवन कुमार']);
+});

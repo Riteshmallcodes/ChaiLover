@@ -283,7 +283,7 @@ export function BadgeMedal({ badge, size = 68, earned = true }) {
   );
 }
 
-export function BadgeShelf({ earnedDates, onShareBadge }) {
+export function BadgeShelf({ earnedDates, onShareBadge, sharingBadgeId = null }) {
   const earnedCount = BADGES.filter((b) => earnedDates[b.id]).length;
   return (
     <>
@@ -319,9 +319,11 @@ export function BadgeShelf({ earnedDates, onShareBadge }) {
                   <button
                     type="button"
                     onClick={() => onShareBadge(badge)}
-                    className="btn-ghost mt-3 min-h-[40px] px-4 text-xs font-bold"
+                    disabled={sharingBadgeId === badge.id}
+                    aria-busy={sharingBadgeId === badge.id}
+                    className="btn-ghost mt-3 min-h-[40px] px-4 text-xs font-bold disabled:opacity-60"
                   >
-                    Share this badge
+                    {sharingBadgeId === badge.id ? 'Making image…' : 'Share this badge'}
                   </button>
                 </>
               ) : (
@@ -607,7 +609,7 @@ export function TapGame({ best, muted, challenge, onFinish, onShareChallenge }) 
 
 const CONFETTI_COLORS = ['#bc5a28', '#e8b53a', '#f0a832', '#3f8a4f', '#fff3d6'];
 
-export function Celebration({ item, onClose, onShare }) {
+export function Celebration({ item, onClose, onShare, sharing = false }) {
   const pieces = useMemo(
     () =>
       Array.from({ length: 38 }, (_, i) => ({
@@ -662,8 +664,14 @@ export function Celebration({ item, onClose, onShare }) {
             : `${item.milestone} days of chai, without a miss. The flame has become a torch — may it burn on.`}
         </p>
         <div className="mt-6 grid grid-cols-2 gap-2">
-          <button type="button" className="btn-primary min-h-[48px] px-4" onClick={() => onShare(item)}>
-            Share it
+          <button
+            type="button"
+            className="btn-primary min-h-[48px] px-4 disabled:opacity-60"
+            onClick={() => onShare(item)}
+            disabled={sharing}
+            aria-busy={sharing}
+          >
+            {sharing ? 'Making image…' : 'Share it'}
           </button>
           <button type="button" className="btn-ghost min-h-[48px] px-4 font-bold" onClick={onClose} autoFocus>
             Lovely, close
