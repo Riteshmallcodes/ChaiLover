@@ -9,6 +9,7 @@
 ## Features
 
 - **One-tap counter with a 15-cup daily limit** — a big `+1 Chai` button, four chai types counted separately, and a hard stop at 15 cups so the fun never turns into a sleepless night
+- **Ten-second kulhad pour** — every counted chai plays a transparent full-screen animation with sound: the brass kettle tilts and streams chai into a mitti ka kulhad, the kettle leaves, and the full steaming kulhad bobs down out of the screen towards you. Touches do nothing while it plays; after ten seconds the page is normal again
 - **Daily titles and goal** — from *Just Started* to *Chai Legend*, with a progress bar towards your own daily goal
 - **Health view** — estimated caffeine, sugar and calories for today based on your cup size and sugar choice, plus what 1–2, 3–4, 5–7 and 8+ cups generally do to sleep, stomach, heart and hydration, with a "You are here" marker
 - **Shareable receipt image** — a clean thermal-style receipt PNG (1080px wide) with your name, cups, total, title and streak; share it straight to WhatsApp or Instagram, or download it

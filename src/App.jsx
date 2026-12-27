@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TapriCanvas from './components/TapriCanvas.jsx';
+
+// Lazy so the photorealistic kettle/kulhad cutouts stay off the first paint;
+// preloaded when the page is idle so the first tap plays instantly.
+const ChaiPourAnimation = lazy(() => import('./components/ChaiPourAnimation.jsx'));
 import {
   CHAI_TYPES,
   CUP_SIZES,
@@ -25,7 +29,7 @@ import {
   totals,
   undoChai,
 } from './lib/chaiStore.js';
-import { playChaiAdded, playClink, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
+import { playClink, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
 import { downloadReceiptImage, shareReceiptImage } from './lib/receiptImage.js';
 
 const DATA_KEY = 'chai-lover:data:v1';
@@ -58,6 +62,7 @@ export default function App() {
   const [settings, setSettings] = useState(() => normalizeSettings(loadJson(SETTINGS_KEY, {})));
   const [today, setToday] = useState(() => dateKey());
   const [burstKey, setBurstKey] = useState(0);
+  const [pouring, setPouring] = useState(false);
   const [toast, setToast] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [musicPlaying, setMusicPlaying] = useState(false);
@@ -119,6 +124,17 @@ export default function App() {
   // Never leave ambience running after the page goes away.
   useEffect(() => () => stopMusic(), []);
 
+  // Warm up the pour animation chunk while the page is idle.
+  useEffect(() => {
+    const load = () => { import('./components/ChaiPourAnimation.jsx').catch(() => {}); };
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(load, { timeout: 4000 });
+      return () => window.cancelIdleCallback?.(id);
+    }
+    const id = window.setTimeout(load, 2500);
+    return () => window.clearTimeout(id);
+  }, []);
+
   const showToast = useCallback((message) => {
     setToast(message);
     window.clearTimeout(toastTimer.current);
@@ -143,11 +159,12 @@ export default function App() {
   const setSetting = (patch) => setSettings((prev) => normalizeSettings({ ...prev, ...patch }));
 
   const handleAdd = () => {
-    if (atLimit) return;
+    // While the ten-second pour is playing, touches do nothing at all.
+    if (atLimit || pouring) return;
     setState((prev) => addChai(prev, settings.type, dateKey()));
     setToday(dateKey());
     setBurstKey((k) => k + 1);
-    playChaiAdded(settings.muted);
+    setPouring(true);
     if (todayCount + 1 === DAILY_LIMIT) {
       showToast('That is 15 cups — today\'s limit is complete. See you tomorrow.');
     } else if (todayCount + 1 === settings.goal) {
@@ -860,6 +877,12 @@ export default function App() {
           </span>
         </div>
       </footer>
+
+      {pouring && (
+        <Suspense fallback={null}>
+          <ChaiPourAnimation muted={settings.muted} onDone={() => setPouring(false)} />
+        </Suspense>
+      )}
 
       {toast && (
         <div

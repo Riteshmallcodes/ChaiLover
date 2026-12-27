@@ -158,6 +158,21 @@ body {
 
 .receipt-card { animation: rise-in 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
 
+/* Ten-second kulhad pour: fully transparent, and it swallows every touch
+   while it plays so the process cannot be skipped or interrupted. */
+.chai-pour-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: transparent;
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.chai-pour-overlay canvas { display: block; }
+
 @keyframes limit-in {
   from { opacity: 0; transform: translateY(-6px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
