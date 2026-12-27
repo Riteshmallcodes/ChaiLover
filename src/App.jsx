@@ -88,7 +88,7 @@ export default function App() {
   // Friends' scores, received through share links. Your own row is derived
   // live from your counter, so it is never stored here.
   const [board, setBoard] = useState(() => normalizeBoard(loadJson(BOARD_KEY, [])));
-  // Global board (Supabase) rows once loaded; null = not live, in which
+  // Global board (GitHub data repo) rows once loaded; null = unreachable,
   // case the share-link board above is what shows.
   const [globalRows, setGlobalRows] = useState(null);
   const [globalLoading, setGlobalLoading] = useState(() => isGlobalLeaderboardConfigured());
@@ -240,7 +240,7 @@ export default function App() {
   const goalReached = todayCount >= settings.goal;
   const maxBar = Math.max(DAILY_LIMIT, ...week.map((d) => d.total));
 
-  // Leaderboard rows. Global (Supabase) when configured and reachable;
+  // Leaderboard rows. Global (GitHub data repo) merged with share-link
   // otherwise the share-link board: friends' entries + your live score.
   const myEntry = settings.name
     ? { name: settings.name, count: todayCount, streak: streakDays, total: stats.all, date: today }
@@ -250,6 +250,10 @@ export default function App() {
     ? rankEntries(
         [
           ...globalRows.filter((row) => row.id !== playerId),
+          // Share-link wale dost bhi saath dikhein, agar global par na hon.
+          ...board.filter((row) => !globalRows.some(
+            (g) => g.name.toLowerCase() === row.name.toLowerCase(),
+          )),
           ...(myEntry && playerId ? [{ ...myEntry, id: playerId }] : []),
         ],
         today,
@@ -268,7 +272,7 @@ export default function App() {
   const refreshGlobalBoard = useCallback(async () => {
     if (!isGlobalLeaderboardConfigured()) return;
     try {
-      setGlobalRows(await fetchGlobalBoard());
+      setGlobalRows(await fetchGlobalBoard(dateKey()));
     } catch {
       setGlobalRows(null); // server unreachable: share-link board takes over
     } finally {
@@ -294,7 +298,7 @@ export default function App() {
       })
         .then(() => refreshGlobalBoard())
         .catch(() => {});
-    }, 900);
+    }, 4000); // debounce: har chai par nahi, kuch second ruk kar
     return () => window.clearTimeout(timer);
   }, [playerId, myName, todayCount, streakDays, stats.all, today, refreshGlobalBoard]);
 
@@ -834,14 +838,14 @@ export default function App() {
           </div>
         </section>
 
-        {/* Leaderboard — global (Supabase) jab configured ho, warna doston
+        {/* Leaderboard — global (GitHub data repo) + doston wala share-link,
             wala share-link board. Dono me sirf asli entries. */}
         <section id="leaderboard" className="reveal scroll-mt-24 pt-14 sm:pt-16">
           <p className="eyebrow">Doston ka muqabla</p>
           <h2 className="section-title">Chai Leaderboard</h2>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
             {globalLive
-              ? 'Ye asli global leaderboard hai — jo bhi chai count karta hai, uska score yahan sabko dikhta hai. Naam likho, chai piyo, upar chadho.'
+              ? 'Ye asli global leaderboard hai — jo bhi chai count karta hai, uska score yahan sabko dikhta hai. Naam likho, chai piyo, upar chadho. Score board par aane me kuch minute lag sakte hain.'
               : 'Apna score link dost ko bhejo. Dost link kholega to tumhara score uske leaderboard me jud jayega, aur wo apna score wapas bhejega to uska yahan. Isme sirf asli dost hote hain, koi fake naam nahi.'}
           </p>
 
@@ -1018,7 +1022,7 @@ export default function App() {
               </div>
               <p className="mt-3 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
                 {globalLive
-                  ? 'Naam likhte hi tumhari entry global board par ban jati hai, aur har chai ke saath score khud update hota hai. Link dost ko bhejo taaki wo bhi board par aaye.'
+                  ? 'Naam likho aur chai count karo — tumhara score global board par chala jayega, dikhne me kuch minute lag sakte hain. Link dost ko bhejo taaki wo bhi board par aaye.'
                   : 'Link me sirf naam, aaj ki chai, streak aur total jata hai — aur kuch nahi. Chai badhe to naya link bhej do, dost ke board par tumhara score khud update ho jayega.'}
               </p>
             </div>

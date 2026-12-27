@@ -454,3 +454,40 @@ test('tap challenge link round-trip, Hindi naam aur clamp ke saath', () => {
   assert.equal(encodeChallenge({ name: '', score: 10 }), '');
   assert.equal(encodeChallenge({ name: 'X', score: 0 }), '');
 });
+
+// ---- GitHub global leaderboard sanitizer (client mirror) ----
+import { sanitizeScoreEntries } from '../src/lib/globalLeaderboard.js';
+
+const gid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+test('global sanitizer clamps count and cleans dirty names', () => {
+  const rows = sanitizeScoreEntries([
+    { id: gid(1), name: '<b>Pawan</b>', count: 999, streak: 5, total: 50, date: TODAY },
+  ], TODAY);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].count, 15);
+  assert.ok(!rows[0].name.includes('<'));
+});
+
+test('global sanitizer zeroes stale count, drops future and junk', () => {
+  const rows = sanitizeScoreEntries([
+    { id: gid(2), name: 'Kal', count: 12, streak: 9, total: 90, date: '2026-12-26' },
+    { id: gid(3), name: 'Future', count: 5, streak: 1, total: 5, date: '2026-12-28' },
+    { id: 'junk', name: 'Junk', count: 5, streak: 1, total: 5, date: TODAY },
+    null,
+    'nope',
+  ], TODAY);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].name, 'Kal');
+  assert.equal(rows[0].count, 0);
+  assert.equal(rows[0].streak, 9);
+});
+
+test('global sanitizer dedupes by uuid keeping fresher', () => {
+  const rows = sanitizeScoreEntries([
+    { id: gid(4), name: 'Dup', count: 2, streak: 1, total: 2, date: TODAY },
+    { id: gid(4), name: 'Dup', count: 8, streak: 1, total: 8, date: TODAY },
+  ], TODAY);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].count, 8);
+});
