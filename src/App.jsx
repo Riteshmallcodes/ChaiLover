@@ -189,7 +189,7 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(''), 2800);
   }, []);
 
-  // A friend's score link (#score=...) adds their entry to this browser's
+  // A friend\'s score link (#score=...) adds their entry to this browser's
   // leaderboard. The hash is cleared afterwards so a refresh stays quiet;
   // opening the same link again just refreshes that person's row.
   useEffect(() => {
@@ -200,8 +200,8 @@ export default function App() {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
       showToast(
         entry.date === dateKey()
-          ? `${entry.name} ka score leaderboard me jud gaya — aaj ${entry.count} chai.`
-          : `${entry.name} ka purana score jud gaya (${entry.date} ka). Aaj ka naya link maango.`,
+          ? `${entry.name} has joined your leaderboard — ${entry.count} chai today.`
+          : `${entry.name}'s earlier score (${entry.date}) has joined. Ask them for today's link.`,
       );
       window.setTimeout(() => {
         document.getElementById('leaderboard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -212,7 +212,7 @@ export default function App() {
       if (!incoming) return;
       setChallenge(incoming);
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      showToast(`${incoming.name} ka tap challenge aaya hai — ${incoming.score} tap todne hain.`);
+      showToast(`${incoming.name} has challenged you — beat ${incoming.score} taps.`);
       window.setTimeout(() => {
         document.getElementById('tap-game')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 350);
@@ -310,7 +310,7 @@ export default function App() {
     if (frozeDay || best !== meta.bestStreak) {
       setMeta({ ...next, bestStreak: best });
       if (frozeDay) {
-        showToast('Kal chai choot gayi thi, lekin freeze ne tumhari streak bacha li.');
+        showToast('Yesterday slipped by, but your freeze saved the streak.');
       }
     }
   }, [state, meta, today, showToast]);
@@ -426,12 +426,12 @@ export default function App() {
 
   const scoreLink = () => (myEntry ? buildScoreUrl(window.location.href, myEntry) : '');
   const scoreMessage = () =>
-    `Meri aaj ki chai: ${todayCount} cup, streak ${streakDays} din. ` +
-    'Mera score leaderboard me dekho, apna score bhi bhejo — dekhte hain aaj ka Chai Champion kaun hai:';
+    `My chai today: ${todayCount} cups, streak ${streakDays} days. ` +
+    'See my score on the leaderboard and send yours back — let us find today\'s Chai Champion:';
 
   const requireName = () => {
     if (settings.name) return true;
-    showToast('Pehle apna naam likho, phir score share hoga.');
+    showToast('Add your name first, then your score can travel.');
     document.getElementById('leaderboard-name')?.focus();
     return false;
   };
@@ -449,9 +449,9 @@ export default function App() {
     }
     try {
       await navigator.clipboard.writeText(`${scoreMessage()} ${url}`);
-      showToast('Score link copy ho gaya — dost ko bhej do.');
+      showToast('Score link copied — send it to a friend.');
     } catch {
-      showToast('Link copy nahi hua. WhatsApp wala button try karo.');
+      showToast('Copy did not work here. Try the WhatsApp button.');
     }
   };
 
@@ -465,9 +465,9 @@ export default function App() {
     if (!requireName()) return;
     try {
       await navigator.clipboard.writeText(scoreLink());
-      showToast('Score link copy ho gaya — dost ko bhej do.');
+      showToast('Score link copied — send it to a friend.');
     } catch {
-      showToast('Link copy nahi hua is browser me.');
+      showToast('Copy is not available in this browser.');
     }
   };
 
@@ -482,9 +482,9 @@ export default function App() {
     }
     try {
       await navigator.clipboard.writeText(url ? `${text} ${url}` : text);
-      showToast('Link copy ho gaya — dost ko bhej do.');
+      showToast('Link copied — send it to a friend.');
     } catch {
-      showToast('Share nahi hua is browser me.');
+      showToast('Sharing is not available in this browser.');
     }
   };
 
@@ -493,7 +493,7 @@ export default function App() {
   const handleShareBadge = (badge) =>
     shareText(
       'Chai Lover Badge',
-      `Mujhe Chai Lover par "${badge.name}" badge mila hai. ${badge.shart} — tum bhi apni badge shelf bharo:`,
+      `I just earned the "${badge.name}" badge on Chai Lover. ${badge.shart} — come fill your own badge shelf:`,
       siteUrl('#badges'),
     );
 
@@ -504,7 +504,7 @@ export default function App() {
     } else {
       shareText(
         'Chai Streak',
-        `Meri chai streak ${item.milestone} din ki ho gayi hai. Flame jal rahi hai — tumhari kitni hai?`,
+        `My chai streak just reached ${item.milestone} days. The flame is alive — how long is yours?`,
         siteUrl('#counter'),
       );
     }
@@ -515,7 +515,7 @@ export default function App() {
     const name = settings.name || 'Chai Lover';
     shareText(
       'Kulhad Tap Challenge',
-      `Maine 10 second me kulhad par ${score} tap kiye. Mera score tod sakte ho? Challenge accept karo:`,
+      `I tapped the kulhad ${score} times in 10 seconds. Think you can beat it? The challenge is yours:`,
       buildTapUrl(window.location.href, { name, score }),
     );
   };
@@ -576,14 +576,14 @@ export default function App() {
           <div>
             <p className="eyebrow">Your daily chai counter</p>
             <h1 className="mt-3 font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
-              How many chai
+              How much chai
               <br />
               today,{' '}
               <span style={{ color: 'var(--accent)' }}>{settings.name || 'Chai Lover'}?</span>
             </h1>
             <p className="mt-4 max-w-md text-base leading-relaxed" style={{ color: 'var(--muted)' }}>
-              Tap once for every cup, keep your streak, and see what your chai
-              is doing to your body. Everything is saved in your browser — no account.
+              One tap for every cup, a flame for every day, and a gentle eye on
+              what your chai does to your body. Saved in your browser — no account, ever.
             </p>
             <p className="mt-4 text-sm italic" style={{ color: 'var(--muted)' }}>
               “{line}”
@@ -617,7 +617,7 @@ export default function App() {
                 onClick={handleHeroMusicToggle}
               />
               <span className="ml-auto hidden text-xs sm:block" style={{ color: 'var(--muted)' }}>
-                The stall reacts when you add a chai.
+                The stall glows a little brighter with every cup.
               </span>
             </div>
           </div>
@@ -841,12 +841,12 @@ export default function App() {
         {/* Leaderboard — global (GitHub data repo) + doston wala share-link,
             wala share-link board. Dono me sirf asli entries. */}
         <section id="leaderboard" className="reveal scroll-mt-24 pt-14 sm:pt-16">
-          <p className="eyebrow">Doston ka muqabla</p>
+          <p className="eyebrow">The friendly contest</p>
           <h2 className="section-title">Chai Leaderboard</h2>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
             {globalLive
-              ? 'Ye asli global leaderboard hai — jo bhi chai count karta hai, uska score yahan sabko dikhta hai. Naam likho, chai piyo, upar chadho. Score board par aane me kuch minute lag sakte hain.'
-              : 'Apna score link dost ko bhejo. Dost link kholega to tumhara score uske leaderboard me jud jayega, aur wo apna score wapas bhejega to uska yahan. Isme sirf asli dost hote hain, koi fake naam nahi.'}
+              ? 'The true global leaderboard — every counted cup, visible to all. Add your name, sip your chai, and climb. New scores may take a few minutes to appear.'
+              : 'Send your score link to a friend. When they open it, you appear on their board; when they send theirs back, they appear on yours. Real friends only — never a fake name.'}
           </p>
 
           <div className="card lb-card mt-6 overflow-hidden">
@@ -855,15 +855,15 @@ export default function App() {
               style={{ borderColor: 'var(--border)' }}
             >
               <div className="min-w-0">
-                <p className="font-display text-base font-bold">Aaj ka Chai Champion kaun?</p>
+                <p className="font-display text-base font-bold">Who is today's Chai Champion?</p>
                 <p className="text-xs" style={{ color: 'var(--muted)' }}>
                   {globalLoading
-                    ? 'Leaderboard load ho raha hai…'
+                    ? 'Pouring the leaderboard…'
                     : friendCount === 0
-                      ? 'Abhi board par sirf tum ho. Pehla dost jodo, muqabla shuru karo.'
+                      ? 'Only you on the board so far. Invite a friend and let the contest begin.'
                       : globalLive
-                        ? `${boardRows.length} chai lover board par hain — aaj ki chai par ranking hai.`
-                        : `${friendCount} dost board par ${friendCount === 1 ? 'hai' : 'hain'} — aaj ki chai par ranking hai.`}
+                        ? `${boardRows.length} chai lovers on the board — ranked by today\'s cups.`
+                        : `${friendCount} ${friendCount === 1 ? 'friend' : 'friends'} on the board — ranked by today\'s cups.`}
                 </p>
               </div>
               <div className="ml-auto flex items-center gap-2">
@@ -886,7 +886,7 @@ export default function App() {
             </div>
 
             {globalLoading ? (
-              <div className="space-y-3 px-5 py-6 sm:px-6" aria-label="Leaderboard load ho raha hai">
+              <div className="space-y-3 px-5 py-6 sm:px-6" aria-label="Loading the leaderboard">
                 {[0, 1, 2].map((i) => (
                   <div key={i} className="flex items-center gap-3">
                     <div className="lb-skeleton h-11 w-11 shrink-0 rounded-full" />
@@ -903,7 +903,7 @@ export default function App() {
                 {podiumRows.length > 0 && (
                   <div
                     className="grid grid-cols-3 items-end gap-2 px-4 pb-2 pt-7 sm:gap-4 sm:px-8"
-                    aria-label="Aaj ke top teen chai lover"
+                    aria-label="Today's top three chai lovers"
                   >
                     {podiumOrder.map((row) => (
                       <PodiumSpot key={row.id || row.name.toLowerCase()} row={row} />
@@ -939,12 +939,12 @@ export default function App() {
                             </p>
                             <p className="tabular mt-0.5 flex flex-wrap items-center gap-x-2 text-xs" style={{ color: 'var(--muted)' }}>
                               <span className="inline-flex items-center gap-1">
-                                <FlameIcon /> {row.streak} din streak
+                                <FlameIcon /> {row.streak}-day streak
                               </span>
                               <span aria-hidden="true">·</span>
                               <span>All time {row.total}</span>
                               {!row.isToday && (
-                                <span>· score {formatBoardDate(row.date)} ka, aaj ka naya link maango</span>
+                                <span>· score from {formatBoardDate(row.date)} — ask for today's link</span>
                               )}
                             </p>
                           </div>
@@ -954,10 +954,10 @@ export default function App() {
                               type="button"
                               onClick={() => {
                                 setBoard((prev) => removeEntry(prev, row.name));
-                                showToast(`${row.name} leaderboard se hata diya.`);
+                                showToast(`${row.name} removed from your leaderboard.`);
                               }}
                               className="btn-ghost grid h-10 w-10 shrink-0 place-items-center rounded-full text-base"
-                              aria-label={`${row.name} ko leaderboard se hatao`}
+                              aria-label={`Remove ${row.name} from the leaderboard`}
                               title="Hatao"
                             >
                               ×
@@ -972,11 +972,11 @@ export default function App() {
             ) : (
               <div className="px-5 py-10 text-center sm:px-6">
                 <EmptyKulhad />
-                <p className="mt-4 font-display text-lg font-bold">Kulhad khaali hai, board bhi</p>
+                <p className="mt-4 font-display text-lg font-bold">An empty kulhad, an empty board</p>
                 <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
-                  Neeche apna naam likho aur score link dost ko bhejo. Dost jaise hi
-                  link kholega, tum dono ek dusre ke leaderboard par aa jaoge —
-                  phir dekho aaj ka Chai Champion kaun banta hai.
+                  Add your name below and send your score link to a friend. The moment
+                  they open it, you both land on each other\'s leaderboard —
+                  then may the finest chai lover win.
                 </p>
                 <button
                   type="button"
@@ -995,7 +995,7 @@ export default function App() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <div className="sm:w-56">
                   <label htmlFor="leaderboard-name" className="text-sm font-semibold">
-                    Tumhara naam
+                    Your name
                   </label>
                   <input
                     id="leaderboard-name"
@@ -1013,7 +1013,7 @@ export default function App() {
                     Share my score
                   </button>
                   <button type="button" onClick={handleWhatsAppScore} className="btn-ghost min-h-[48px] px-4 font-semibold">
-                    WhatsApp par bhejo
+                    Send on WhatsApp
                   </button>
                   <button type="button" onClick={handleCopyScore} className="btn-ghost min-h-[48px] px-4 font-semibold">
                     Copy link
@@ -1022,8 +1022,8 @@ export default function App() {
               </div>
               <p className="mt-3 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
                 {globalLive
-                  ? 'Naam likho aur chai count karo — tumhara score global board par chala jayega, dikhne me kuch minute lag sakte hain. Link dost ko bhejo taaki wo bhi board par aaye.'
-                  : 'Link me sirf naam, aaj ki chai, streak aur total jata hai — aur kuch nahi. Chai badhe to naya link bhej do, dost ke board par tumhara score khud update ho jayega.'}
+                  ? 'Add your name and count your chai — your score joins the global board, and may take a few minutes to appear. Send the link so a friend can join too.'
+                  : 'The link carries only your name, today\'s cups, streak and total — nothing else. Send a fresh link as your chai grows, and your score updates on their board.'}
               </p>
             </div>
           </div>
@@ -1031,7 +1031,7 @@ export default function App() {
 
         {/* Badges — mitti ke medal, shelf me sajte hain */}
         <section id="badges" className="reveal scroll-mt-24 pt-14 sm:pt-16">
-          <p className="eyebrow">Kamayi hui pehchan</p>
+          <p className="eyebrow">Honours, earned in clay</p>
           <h2 className="section-title">Chai Badges</h2>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
             Har badge ek kahani hai — streak ki aag, adrak ka shauk, subah ki
@@ -1043,7 +1043,7 @@ export default function App() {
 
         {/* Tap game — 10 second kulhad challenge */}
         <section id="tap-game" className="reveal scroll-mt-24 pt-14 sm:pt-16">
-          <p className="eyebrow">Doston ko challenge</p>
+          <p className="eyebrow">A ten-second duel</p>
           <h2 className="section-title">Kulhad Tap Game</h2>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
             Dus second me kulhad par jitne tap, utna score. Apna score dost ko
@@ -1114,7 +1114,7 @@ export default function App() {
               <p className="mt-3 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
                 {health.teaspoons === 0
                   ? 'No sugar in your chai. Your teeth and waistline approve.'
-                  : `${health.teaspoons} teaspoon${health.teaspoons === 1 ? '' : 's'} of sugar across today's cups. For reference, keeping free sugar under about 50 g a day is a common guideline.`}
+                  : `${health.teaspoons} teaspoon${health.teaspoons === 1 ? '' : 's'} of sugar across today\'s cups. For reference, keeping free sugar under about 50 g a day is a common guideline.`}
               </p>
             </div>
             <div className="card p-5">
@@ -1386,16 +1386,16 @@ export default function App() {
               a="From your cup size and sugar choice: a small cutting glass is counted as about 30 mg of caffeine, a regular cup 45 mg and a large mug 70 mg. One teaspoon of sugar is about 4 g and 16 kcal. Real chai varies with strength and recipe, so treat the numbers as a guide, not a measurement."
             />
             <Faq
-              q="Leaderboard kaise kaam karta hai?"
-              a="Naam likho aur Share my score se link dost ko bhejo. Dost link kholega to tumhara score uske leaderboard me jud jayega, aur wo apna score wapas bhejega to uska tumhare yahan. Ranking aaj ki chai par hoti hai; purane din ka score grey dikhta hai taaki kal ki chai aaj ki na lage. Board me sirf asli dost hote hain — koi fake naam nahi."
+              q="How does the leaderboard work?"
+              a="Add your name and share your score link. A friend who opens it sees you on their board, and their link puts them on yours; the global board gathers everyone who counts chai here. Ranking follows today\'s cups, and an older score rests in grey so yesterday never poses as today. Real people only — never a fake name."
             />
             <Faq
-              q="Streak flame aur freeze kaise kaam karta hai?"
-              a="Roz kam se kam ek chai count karne se flame jalti rehti hai aur din badhta hai. Shaam ke baad chai na hui ho to flame bujhti hui dikhegi aur ghante bache hain ye bhi. Hafte me ek freeze milta hai: ek din choot jaye to freeze khud lag kar streak bacha deta hai, aur naya freeze agle hafte (somvaar se) milta hai. 3, 7, 15, 30 aur 100 din par khaas celebration hota hai, aur best streak hamesha yaad rehti hai."
+              q="How do the streak flame and freeze work?"
+              a="Count at least one chai a day and the flame keeps burning, one day richer. By evening, if no chai has been counted, the flame dims and shows the hours left. One freeze arrives each week: miss a day and it quietly saves your streak, then a fresh freeze comes next week. Milestones at 3, 7, 15, 30 and 100 days are celebrated, and your best streak is remembered forever."
             />
             <Faq
-              q="Badges aur tap game kya hai?"
-              a="Badges tumhari chai ki kamayi hai — streak, ek din ke cup, adrak-masala ka shauk, subah ya raat ki chai. Badge milte hi celebration aata hai aur wo badge shelf me saj jata hai, share bhi kar sakte ho. Tap game me 10 second me kulhad par tap karke score banta hai; challenge link dost ko bhejo, dost ko tumhara score todna hoga."
+              q="What are the badges and the tap game?"
+              a="Badges are honours your chai earns — long streaks, grand days, a devotion to ginger or masala, dawn or midnight cups. Each one arrives with a celebration, takes its place on your shelf, and can be shared. In the tap game you tap the kulhad for ten seconds to set a score, then send the challenge link and dare a friend to beat it."
             />
             <Faq
               q="How do I send my receipt to someone?"
@@ -1605,13 +1605,13 @@ function CountPill({ row }) {
         borderColor: row.isToday ? 'color-mix(in srgb, var(--accent) 45%, var(--border))' : 'var(--border)',
         background: row.isToday ? 'var(--accent-soft)' : 'var(--surface-2)',
       }}
-      aria-label={row.isToday ? `Aaj ${row.count} chai` : `Purana score ${row.count} chai`}
+      aria-label={row.isToday ? `${row.count} chai today` : `Earlier score, ${row.count} chai`}
     >
       <span className="font-display text-base font-extrabold leading-none" style={{ color: 'var(--accent-strong)' }}>
         {row.isToday ? row.count : '—'}
       </span>
       <span className="ml-1 text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
-        {row.isToday ? 'chai aaj' : `${row.count} purana`}
+        {row.isToday ? 'cups today' : `${row.count} earlier`}
       </span>
     </span>
   );
@@ -1652,7 +1652,7 @@ function PodiumSpot({ row }) {
         {row.isMe && <YouTag />}
       </p>
       <p className="tabular mt-1 inline-flex items-center gap-1 text-xs" style={{ color: 'var(--muted)' }}>
-        <FlameIcon /> {row.streak} din streak
+        <FlameIcon /> {row.streak}-day streak
       </p>
       <p className="tabular mt-1.5 font-display text-xl font-extrabold leading-none sm:text-2xl" style={{ color: 'var(--accent-strong)' }}>
         {row.count}

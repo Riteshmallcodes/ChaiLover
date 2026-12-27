@@ -422,7 +422,7 @@ export default function ChaiPourAnimation({ muted, onDone }) {
           if (plus > 0 && plus < 1) {
             ctx.save();
             ctx.globalAlpha = Math.sin(plus * Math.PI) * kulhadAlpha;
-            ctx.font = `800 ${Math.round(56 * s)}px Sora, Inter, system-ui, sans-serif`;
+            ctx.font = `800 ${Math.round(56 * s)}px Fraunces, Georgia, serif`;
             ctx.textAlign = 'center';
             ctx.fillStyle = '#c97b12';
             ctx.shadowColor = 'rgba(240,168,50,0.7)';

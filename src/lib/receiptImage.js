@@ -147,15 +147,15 @@ export function createReceiptImage(data) {
   // Header: kulhad, name, date.
   drawKulhad(ctx, W / 2, paperY + 196, 0.92);
   ctx.fillStyle = INK;
-  ctx.font = '800 76px Sora, Inter, sans-serif';
+  ctx.font = '800 76px Fraunces, Georgia, serif';
   ctx.fillText('CHAI LOVER', W / 2, paperY + 330);
   ctx.fillStyle = AMBER;
-  ctx.font = '700 34px Inter, sans-serif';
+  ctx.font = '700 34px Outfit, sans-serif';
   ctx.fillText('DAILY RECEIPT', W / 2, paperY + 386);
 
   let y = paperY + headerH + 26;
   ctx.fillStyle = MUTED;
-  ctx.font = '500 36px Inter, sans-serif';
+  ctx.font = '500 36px Outfit, sans-serif';
   const who = data.name ? `${data.name}  ·  ${data.dateLabel}` : data.dateLabel;
   ctx.fillText(who, W / 2, y);
   y += 52;
@@ -185,7 +185,7 @@ export function createReceiptImage(data) {
   // Total.
   ctx.textAlign = 'left';
   ctx.fillStyle = INK;
-  ctx.font = '800 52px Inter, sans-serif';
+  ctx.font = '800 52px Outfit, sans-serif';
   ctx.fillText(`Total · ${data.total} chai`, contentX, y);
   ctx.textAlign = 'right';
   ctx.fillStyle = AMBER;
@@ -194,7 +194,7 @@ export function createReceiptImage(data) {
 
   // Title badge.
   const badgeText = data.title || '';
-  ctx.font = '800 44px Sora, Inter, sans-serif';
+  ctx.font = '800 44px Fraunces, Georgia, serif';
   const badgeW = Math.min(contentW, ctx.measureText(badgeText).width + 110);
   roundedRect(ctx, W / 2 - badgeW / 2, y - 44, badgeW, 88, 44);
   ctx.fillStyle = '#fbeed3';
@@ -216,10 +216,10 @@ export function createReceiptImage(data) {
   ].filter(Boolean);
   const factsText = facts.join('   ·   ');
   let factsSize = 40;
-  ctx.font = `600 ${factsSize}px Inter, sans-serif`;
+  ctx.font = `600 ${factsSize}px Outfit, sans-serif`;
   while (ctx.measureText(factsText).width > contentW && factsSize > 26) {
     factsSize -= 2;
-    ctx.font = `600 ${factsSize}px Inter, sans-serif`;
+    ctx.font = `600 ${factsSize}px Outfit, sans-serif`;
   }
   ctx.fillText(factsText, W / 2, y);
   y += 84;
@@ -227,11 +227,11 @@ export function createReceiptImage(data) {
   dashedLine(ctx, contentX, contentX + contentW, y - 20);
   y += 40;
   ctx.fillStyle = MUTED;
-  ctx.font = '500 34px Inter, sans-serif';
+  ctx.font = '500 34px Outfit, sans-serif';
   ctx.fillText('Count your chai, keep your streak', W / 2, y);
   y += 58;
   ctx.fillStyle = TERRACOTTA;
-  ctx.font = '700 38px Inter, sans-serif';
+  ctx.font = '700 38px Outfit, sans-serif';
   ctx.fillText('riteshmallcodes.github.io/ChaiLover', W / 2, y);
 
   // Small green leaf dots either side of the footer line.

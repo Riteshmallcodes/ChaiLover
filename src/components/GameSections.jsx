@@ -72,17 +72,17 @@ export function BigFlame({ status = 'lit', size = 92, popKey = 0 }) {
 }
 
 const STREAK_LINES = {
-  lit: 'Aaj ki chai ho gayi — flame jal rahi hai, aise hi rakho.',
-  waiting: 'Aaj ki pehli chai baki hai. Ek kulhad, aur flame phir tez.',
-  'at-risk': 'Flame bujh rahi hai. Ek chai ho jaye, streak bach jayegi.',
-  frozen: 'Kal freeze ne streak bacha li. Aaj chai karke flame phir jalao.',
-  zero: 'Pehli chai count karo, tumhari flame jalegi.',
+  lit: 'Today\'s chai is counted — the flame burns bright. Keep it so.',
+  waiting: 'The first cup of the day still awaits. One kulhad, and the flame leaps again.',
+  'at-risk': 'The flame is fading. One cup now, and the streak survives.',
+  frozen: 'A freeze saved yesterday. Count today\'s chai and light the flame anew.',
+  zero: 'Count your first chai, and your flame will be lit.',
 };
 
 export function StreakCard({ info, popKey }) {
   const { current, best, status, hoursLeft, freezeReady, frozeYesterday, nextMilestone } = info;
   return (
-    <div className="card streak-card mt-6 p-5" aria-label={`Chai streak ${current} din`}>
+    <div className="card streak-card mt-6 p-5" aria-label={`Chai streak, ${current} days`}>
       <div className="flex items-center gap-4 sm:gap-5">
         <BigFlame status={status} size={86} popKey={popKey} />
         <div className="min-w-0 flex-1">
@@ -91,14 +91,14 @@ export function StreakCard({ info, popKey }) {
             <span key={current} className="count-pop tabular font-display text-5xl font-extrabold leading-none" style={{ color: 'var(--terracotta)' }}>
               {current}
             </span>
-            <span className="font-display text-lg font-bold">din ki aag</span>
+            <span className="font-display text-lg font-bold">days of fire</span>
             {status === 'at-risk' && (
               <span
                 className="tabular rounded-full border px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide"
                 style={{ borderColor: 'var(--terracotta)', color: 'var(--terracotta)', background: 'var(--accent-soft)' }}
                 role="status"
               >
-                {hoursLeft} ghante bache
+                {hoursLeft}h left
               </span>
             )}
           </p>
@@ -106,14 +106,14 @@ export function StreakCard({ info, popKey }) {
             {STREAK_LINES[status]}
           </p>
           <p className="tabular mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold" style={{ color: 'var(--muted)' }}>
-            <span>Best streak: {best} din</span>
+            <span>Best streak: {best} days</span>
             <span aria-hidden="true">·</span>
             <span style={{ color: freezeReady ? 'var(--green)' : 'var(--muted)' }}>
               {frozeYesterday
-                ? 'Freeze ne kal bacha liya'
+                ? 'Freeze saved yesterday'
                 : freezeReady
-                  ? 'Is hafte ka freeze ready hai'
-                  : 'Is hafte ka freeze use ho gaya'}
+                  ? 'This week\'s freeze is ready'
+                  : 'This week\'s freeze is spent'}
             </span>
           </p>
           {nextMilestone && current > 0 && (
@@ -125,7 +125,7 @@ export function StreakCard({ info, popKey }) {
                 aria-valuenow={current}
                 aria-valuemin={0}
                 aria-valuemax={nextMilestone}
-                aria-label={`Agla milestone ${nextMilestone} din, abhi ${current} din`}
+                aria-label={`Next milestone ${nextMilestone} days, currently ${current} days`}
               >
                 <div
                   className="bar-fill h-full rounded-full"
@@ -136,7 +136,7 @@ export function StreakCard({ info, popKey }) {
                 />
               </div>
               <p className="tabular mt-1.5 text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
-                Agla milestone: {nextMilestone} din ({nextMilestone - current} din aur)
+                Next milestone: {nextMilestone} days ({nextMilestone - current} to go)
               </p>
             </div>
           )}
@@ -288,10 +288,10 @@ export function BadgeShelf({ earnedDates, onShareBadge }) {
   return (
     <>
       <p className="tabular mt-3 text-sm font-semibold" style={{ color: 'var(--muted)' }}>
-        {earnedCount} / {BADGES.length} badges mile hain
+        {earnedCount} of {BADGES.length} badges earned
         {earnedCount === BADGES.length
-          ? ' — poori shelf bhar gayi, Chai Sartaj!'
-          : ' — jo badge milega, wo yahan chamkega.'}
+          ? ' — the shelf is complete. Sovereign of chai!'
+          : ' — each new honour will shine here.'}
       </p>
       <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {BADGES.map((badge, i) => {
@@ -302,7 +302,7 @@ export function BadgeShelf({ earnedDates, onShareBadge }) {
               key={badge.id}
               className={`card badge-tile lb-row p-4 text-center ${earned ? '' : 'badge-locked'}`}
               style={{ animationDelay: `${i * 40}ms` }}
-              aria-label={earned ? `${badge.name} badge mila hua hai` : `${badge.name} badge band hai: ${badge.shart}`}
+              aria-label={earned ? `${badge.name} badge earned` : `${badge.name} badge locked: ${badge.shart}`}
             >
               <div className={`mx-auto w-fit ${earned ? 'badge-shine rounded-full' : ''}`}>
                 <BadgeMedal badge={badge} earned={earned} />
@@ -311,7 +311,7 @@ export function BadgeShelf({ earnedDates, onShareBadge }) {
               {earned ? (
                 <>
                   <p className="tabular mt-1.5 text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--green)' }}>
-                    Mila · {earnedOn}
+                    Earned · {earnedOn}
                   </p>
                   <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
                     {badge.line}
@@ -321,7 +321,7 @@ export function BadgeShelf({ earnedDates, onShareBadge }) {
                     onClick={() => onShareBadge(badge)}
                     className="btn-ghost mt-3 min-h-[40px] px-4 text-xs font-bold"
                   >
-                    Badge share karo
+                    Share this badge
                   </button>
                 </>
               ) : (
@@ -352,7 +352,7 @@ function TapKulhad({ fill, bounceKey, running }) {
       height="190"
       viewBox="0 0 190 190"
       role="img"
-      aria-label="Tap karne wala kulhad"
+      aria-label="The tappable kulhad"
     >
       <defs>
         <linearGradient id="tap-clay" x1="0" y1="0" x2="0" y2="1">
@@ -465,10 +465,10 @@ export function TapGame({ best, muted, challenge, onFinish, onShareChallenge }) 
     <div className="card overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 px-5 pt-5 sm:px-6">
         <div>
-          <p className="font-display text-base font-bold">10 second, kitne tap?</p>
+          <p className="font-display text-base font-bold">Ten seconds. How many taps?</p>
           <p className="tabular text-xs" style={{ color: 'var(--muted)' }}>
-            Tumhara best: {best} tap
-            {challenge ? ` · ${challenge.name} ka challenge: ${challenge.score} tap todo` : ''}
+            Your best: {best} taps
+            {challenge ? ` · ${challenge.name} dares you: beat ${challenge.score} taps` : ''}
           </p>
         </div>
         <div className="tabular ml-auto text-right" aria-live="polite">
@@ -476,7 +476,7 @@ export function TapGame({ best, muted, challenge, onFinish, onShareChallenge }) 
             {phase === 'done' ? finalScore : taps}
           </p>
           <p className="mt-1 text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>
-            {phase === 'running' ? `${secondsLeft} second bache` : 'tap score'}
+            {phase === 'running' ? `${secondsLeft}s left` : 'tap score'}
           </p>
         </div>
       </div>
@@ -489,7 +489,7 @@ export function TapGame({ best, muted, challenge, onFinish, onShareChallenge }) 
           aria-valuenow={Math.round(timerShare)}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label="Tap game ka samay"
+          aria-label="Tap game time remaining"
         >
           <div
             className="h-full rounded-full"
@@ -510,7 +510,7 @@ export function TapGame({ best, muted, challenge, onFinish, onShareChallenge }) 
         onPointerDown={handleTap}
         onContextMenu={(e) => e.preventDefault()}
         role={phase === 'running' ? 'button' : undefined}
-        aria-label={phase === 'running' ? 'Kulhad par tap karo' : undefined}
+        aria-label={phase === 'running' ? 'Tap the kulhad' : undefined}
       >
         <div className="relative">
           <TapKulhad fill={fill} bounceKey={bounceKey} running={phase === 'running'} />
@@ -543,10 +543,10 @@ export function TapGame({ best, muted, challenge, onFinish, onShareChallenge }) 
               <>
                 <p className="font-display text-lg font-extrabold" role="status">
                   {beatChallenge
-                    ? `${challenge.name} ka score toot gaya! ${finalScore} tap`
+                    ? `You beat ${challenge.name}! ${finalScore} taps`
                     : isNewBest
-                      ? `Naya best score! ${finalScore} tap`
-                      : `${finalScore} tap — best abhi bhi ${Math.max(best, finalScore)} hai`}
+                      ? `A new personal best! ${finalScore} taps`
+                      : `${finalScore} taps — your best still stands at ${Math.max(best, finalScore)}`}
                 </p>
                 <div className="flex flex-wrap justify-center gap-2">
                   <button
@@ -555,7 +555,7 @@ export function TapGame({ best, muted, challenge, onFinish, onShareChallenge }) 
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => onShareChallenge(finalScore)}
                   >
-                    Dost ko challenge bhejo
+                    Challenge a friend
                   </button>
                   <button
                     type="button"
@@ -563,7 +563,7 @@ export function TapGame({ best, muted, challenge, onFinish, onShareChallenge }) 
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={start}
                   >
-                    Phir khelo
+                    Play again
                   </button>
                 </div>
               </>
@@ -571,8 +571,8 @@ export function TapGame({ best, muted, challenge, onFinish, onShareChallenge }) 
               <>
                 <p className="max-w-sm text-sm" style={{ color: 'var(--muted)' }}>
                   {challenge
-                    ? `${challenge.name} ne ${challenge.score} tap kiye hain. Start dabao aur kulhad par tez-tez tap karke score todo.`
-                    : 'Start dabao, phir kulhad par tez-tez tap karo. Chai chhal-kegi, score badhega.'}
+                    ? `${challenge.name} set the mark at ${challenge.score} taps. Press start and tap the kulhad like the kettle is boiling over.`
+                    : 'Press start, then tap the kulhad as fast as you can. Chai will splash, and so will your score.'}
                 </p>
                 <button
                   type="button"
@@ -580,7 +580,7 @@ export function TapGame({ best, muted, challenge, onFinish, onShareChallenge }) 
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={start}
                 >
-                  Game shuru karo
+                  Start the game
                 </button>
                 {best > 0 && (
                   <button
@@ -589,7 +589,7 @@ export function TapGame({ best, muted, challenge, onFinish, onShareChallenge }) 
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => onShareChallenge(best)}
                   >
-                    Apna best ({best}) challenge bhejo
+                    Challenge with your best ({best})
                   </button>
                 )}
               </>
@@ -629,7 +629,7 @@ export function Celebration({ item, onClose, onShare }) {
   const isBadge = item.kind === 'badge';
 
   return (
-    <div className="celebrate-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={isBadge ? 'Naya badge mila' : 'Streak milestone'}>
+    <div className="celebrate-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={isBadge ? 'A new honour' : 'Streak milestone'}>
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         {pieces.map((p) => (
           <span
@@ -643,7 +643,7 @@ export function Celebration({ item, onClose, onShare }) {
         className="card celebrate-card relative w-full max-w-sm p-6 text-center"
         onClick={(e) => e.stopPropagation()}
       >
-        <p className="eyebrow justify-center">{isBadge ? 'Naya badge mila' : 'Streak milestone'}</p>
+        <p className="eyebrow justify-center">{isBadge ? 'A new honour' : 'Streak milestone'}</p>
         <div className="mt-5 flex justify-center">
           {isBadge ? (
             <span className="medal-in inline-block">
@@ -654,19 +654,19 @@ export function Celebration({ item, onClose, onShare }) {
           )}
         </div>
         <h3 className="mt-5 font-display text-2xl font-extrabold">
-          {isBadge ? item.badge.name : `${item.milestone} din ki aag!`}
+          {isBadge ? item.badge.name : `${item.milestone} days of fire!`}
         </h3>
         <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
           {isBadge
             ? item.badge.line
-            : `${item.milestone} din lagatar chai. Flame ab mashaal ban gayi hai — aise hi jalti rahe.`}
+            : `${item.milestone} days of chai, without a miss. The flame has become a torch — may it burn on.`}
         </p>
         <div className="mt-6 grid grid-cols-2 gap-2">
           <button type="button" className="btn-primary min-h-[48px] px-4" onClick={() => onShare(item)}>
-            Share karo
+            Share it
           </button>
           <button type="button" className="btn-ghost min-h-[48px] px-4 font-bold" onClick={onClose} autoFocus>
-            Wah, band karo
+            Lovely, close
           </button>
         </div>
       </div>
