@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Chai Lover — Count Your Daily Chai</title>
+    <meta
+      name="description"
+      content="Tap once for every cup of chai. Daily counter with cutting, adrak, elaichi and masala, streaks, a 7-day graph and a shareable receipt. Saved in your browser, no login."
+    />
+    <meta name="theme-color" content="#0f141d" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Chai Lover — Count Your Daily Chai" />
+    <meta
+      property="og:description"
+      content="How many chai today? Count every cup, keep your streak, and take home a daily receipt."
+    />
+    <meta property="og:url" content="https://riteshmallcodes.github.io/ChaiLover/" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Chai Lover — Count Your Daily Chai" />
+    <meta
+      name="twitter:description"
+      content="A tiny daily ritual: tap +1 for every chai, watch the week fill up."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      // Apply the saved theme before first paint so there is no flash.
+      try {
+        var saved = JSON.parse(localStorage.getItem('chai-lover:settings:v1') || '{}');
+        var theme = saved.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./src/main.jsx"></script>
+  </body>
+</html>
