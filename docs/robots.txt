@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://riteshmallcodes.github.io/ChaiLover/sitemap.xml

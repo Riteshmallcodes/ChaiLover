@@ -222,6 +222,20 @@ export default function App() {
     }
   };
 
+  // Hero shortcut so the music is easy to find without scrolling to
+  // Customize. If no scene is chosen yet, start with Lo-fi Evening and
+  // save that choice so Customize shows the same thing.
+  const handleHeroMusicToggle = () => {
+    if (musicPlaying) {
+      stopMusic();
+      setMusicPlaying(false);
+      return;
+    }
+    const id = settings.music === 'silent' ? 'lofi-evening' : settings.music;
+    if (id !== settings.music) setSetting({ music: id });
+    setMusicPlaying(startMusic(id, settings.musicVolume));
+  };
+
   const handleVolume = (value) => {
     setSetting({ musicVolume: value });
     setMusicVolume(value);
@@ -275,6 +289,11 @@ export default function App() {
             >
               <Toggle label="Rain" pressed={settings.rain} onClick={() => setSetting({ rain: !settings.rain })} />
               <Toggle label="Evening" pressed={settings.evening} onClick={() => setSetting({ evening: !settings.evening })} />
+              <Toggle
+                label={musicPlaying ? 'Music on' : 'Music'}
+                pressed={musicPlaying}
+                onClick={handleHeroMusicToggle}
+              />
               <span className="ml-auto hidden text-xs sm:block" style={{ color: 'var(--muted)' }}>
                 The stall reacts when you add a chai.
               </span>
@@ -619,7 +638,7 @@ export default function App() {
           <p className="eyebrow">Make it yours</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">Customize</h2>
 
-          <div className="card mt-6 grid gap-x-8 gap-y-6 p-5 sm:p-6 lg:grid-cols-2">
+          <div className="card mt-6 grid gap-x-8 gap-y-6 p-5 sm:p-6 lg:grid-cols-2 [&>*]:min-w-0">
             <div>
               <label htmlFor="chai-name" className="text-sm font-semibold">Your name</label>
               <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>Shown on your receipt and greeting.</p>

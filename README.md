@@ -1,8 +1,10 @@
-# Chai Lover
+# Chai Lover — Daily Chai Counter, Streak & Health Tracker
 
-Count your daily chai, keep a streak, and see what your chai is doing to your body. One tap for every cup — cutting, ginger, cardamom or masala — with a living tea-stall scene that reacts when you add a chai.
+**Chai Lover is a free daily chai counter and tea tracker for chai lovers in India.** Count every cup of cutting, ginger, cardamom or masala chai with one tap, keep your chai streak, and use the built-in caffeine tracker to see what your daily chai is doing to your body — all in your browser, with no login and nothing uploaded.
 
 **Live demo:** https://riteshmallcodes.github.io/ChaiLover/
+
+![Chai Lover — daily chai counter with a steaming kulhad, 15-cup daily limit and health view](public/og-image.png)
 
 ## Features
 
@@ -44,3 +46,7 @@ React 18, Vite, Tailwind CSS, Canvas 2D, WebAudio. No backend and no external as
 ## License
 
 MIT
+
+---
+
+*Topics: chai counter · chai tracker · daily chai · tea counter · chai streak · caffeine tracker · localStorage · React · Vite · India · fun*
