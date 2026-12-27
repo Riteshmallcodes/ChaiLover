@@ -1,23 +1,27 @@
 # Chai Lover
 
-Count your daily chai, keep a streak, and have a little fun. One tap for every cup — cutting, adrak, elaichi or masala — with a living tea-stall scene that reacts when you add a chai.
+Count your daily chai, keep a streak, and see what your chai is doing to your body. One tap for every cup — cutting, ginger, cardamom or masala — with a living tea-stall scene that reacts when you add a chai.
 
 **Live demo:** https://riteshmallcodes.github.io/ChaiLover/
 
 ## Features
 
-- **One-tap counter** — a big `+1 Chai` button with four chai types, each counted separately
-- **Daily titles** — from *Just Started* to *Tapri Regular* to *Chai Pagal* as your count grows
+- **One-tap counter with a 15-cup daily limit** — a big `+1 Chai` button, four chai types counted separately, and a hard stop at 15 cups so the fun never turns into a sleepless night
+- **Daily titles and goal** — from *Just Started* to *Chai Legend*, with a progress bar towards your own daily goal
+- **Health view** — estimated caffeine, sugar and calories for today based on your cup size and sugar choice, plus what 1–2, 3–4, 5–7 and 8+ cups generally do to sleep, stomach, heart and hydration, with a "You are here" marker
+- **Shareable receipt image** — a clean thermal-style receipt PNG (1080px wide) with your name, cups, total, title and streak; share it straight to WhatsApp or Instagram, or download it
+- **Customize** — your name, daily goal, price per chai, sugar level, cup size, tap sounds, theme, and background music
+- **Background ambience** — five options (Silent, Rainy Tapri, Morning Raga, Lo-fi Evening, Street Sounds) synthesized with WebAudio, no audio files, with volume control; it only plays when you ask
+- **Animated tapri scene** — brass kettle on a blue flame, steaming clay kulhad, string lights, rain and evening modes, drawn on canvas at 60fps with no image assets
 - **Streaks and stats** — today, last 7 days, this month and all-time totals, plus a 7-day bar graph
-- **Daily receipt** — an itemised slip with an editable price per chai, ready to share or copy
-- **Animated tapri scene** — brass kettle on a blue flame, steaming kulhad, string lights, rain and evening modes, drawn on canvas at 60fps with no image assets
-- **Synthesized sound** — kettle whistle, cup clink and coin sounds made with WebAudio, no audio files, with a mute toggle
 - **Dark and light themes** — slate surfaces, chai amber accent, hairline borders; follows your system preference
 - **Private by design** — everything is saved in `localStorage` on your device. No login, no backend, no tracking
 
 ## How it works
 
-Your counts are stored per calendar day in `localStorage`. At midnight a new day starts at zero while yesterday moves into the graph. Undo removes the most recent cup, and reset clears the history after asking first.
+Your counts are stored per calendar day in `localStorage`. At midnight a new day starts at zero while yesterday moves into the graph. The counter stops at 15 cups a day; older data above the limit is capped to 15. Undo removes the most recent cup, and reset clears the history after asking first.
+
+Health numbers are estimates: a small cutting glass counts as about 30 mg of caffeine, a regular cup 45 mg and a large mug 70 mg; one teaspoon of sugar is about 4 g. General information only, not medical advice.
 
 ## Run locally
 
@@ -29,7 +33,7 @@ npm run dev
 ## Test and build
 
 ```bash
-npm test        # unit tests for counting, streaks, totals, undo and reset
+npm test        # unit tests for the limit, streaks, totals, health and settings
 npm run build   # production build into docs/ for GitHub Pages
 ```
 

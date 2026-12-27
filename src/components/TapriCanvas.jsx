@@ -48,7 +48,7 @@ export default function TapriCanvas({ rain, evening, burstKey, reducedMotion }) 
             hue: Math.random() < 0.7 ? '#f0a832' : '#5fae6e',
           });
         }
-        for (let i = 0; i < 14; i += 1) {
+        for (let i = 0; i < 30; i += 1) {
           s.steam.push(makeSteam(560, 292, true));
         }
       }
@@ -352,7 +352,7 @@ function drawCounter(ctx, evening) {
   ctx.fillStyle = 'rgba(240,168,50,0.9)';
   ctx.font = '600 15px Inter, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('CUTTING  •  ADRAK  •  ELAICHI  •  MASALA', W / 2, 470);
+  ctx.fillText('CUTTING  •  GINGER  •  CARDAMOM  •  MASALA', W / 2, 470);
 }
 
 function drawStoveAndKettle(ctx, now, dt, state, evening) {
@@ -525,6 +525,19 @@ function drawKulhad(ctx, now, dt, state, burst, evening) {
   ellipse(ctx, cx - 16, y - 96, 9, 2.6, 'rgba(255,244,214,0.75)');
 
   stepSteam(ctx, state.steam, dt, cx, y - 104, 0.42);
+
+  // Expanding steam ring on a tap.
+  if (sinceBurst < 0.9) {
+    const t = sinceBurst / 0.9;
+    ctx.save();
+    ctx.globalAlpha = (1 - t) * 0.55;
+    ctx.strokeStyle = '#f7c05c';
+    ctx.lineWidth = 3.5 * (1 - t) + 1;
+    ctx.beginPath();
+    ctx.ellipse(cx, y - 92, 58 + t * 130, 15 + t * 44, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Floating +1 after a tap.
   if (sinceBurst < 1.15) {

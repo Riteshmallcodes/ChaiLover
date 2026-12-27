@@ -1,6 +1,7 @@
-// Tiny WebAudio sound effects, synthesized in code. No audio files.
-// Everything is created lazily after a user gesture, so browsers never
-// block it and the page stays silent until the first tap.
+// WebAudio sound, synthesized in code. No audio files, nothing copyrighted.
+// Short effects (clink, coin, whistle) plus five background ambience
+// options the user can pick from. Everything is created lazily after a
+// user gesture, so the page stays silent until the user asks for sound.
 
 let ctx = null;
 
@@ -13,9 +14,9 @@ function audioContext() {
   return ctx;
 }
 
-function tone({ freq, endFreq, type = 'sine', start = 0, duration = 0.15, gain = 0.08 }) {
+function tone({ freq, endFreq, type = 'sine', start = 0, duration = 0.15, gain = 0.08, destination }) {
   const ac = audioContext();
-  if (!ac) return;
+  if (!ac) return null;
   const t0 = ac.currentTime + start;
   const osc = ac.createOscillator();
   const amp = ac.createGain();
@@ -25,9 +26,10 @@ function tone({ freq, endFreq, type = 'sine', start = 0, duration = 0.15, gain =
   amp.gain.setValueAtTime(0, t0);
   amp.gain.linearRampToValueAtTime(gain, t0 + 0.012);
   amp.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-  osc.connect(amp).connect(ac.destination);
+  osc.connect(amp).connect(destination || ac.destination);
   osc.start(t0);
   osc.stop(t0 + duration + 0.05);
+  return osc;
 }
 
 /** Ceramic kulhad clink: two bright partials, very short. */
@@ -57,4 +59,188 @@ export function playChaiAdded(muted) {
   playClink(false);
   playCoin(false);
   playWhistle(false);
+}
+
+// ---------------------------------------------------------------------------
+// Background ambience. Four gentle synthesized scenes plus silence.
+// A master gain keeps everything quiet; volume is user controlled.
+// ---------------------------------------------------------------------------
+
+let music = null; // { id, master, nodes: [], timers: [] }
+
+function noiseBuffer(ac, seconds = 2, brown = false) {
+  const buffer = ac.createBuffer(1, ac.sampleRate * seconds, ac.sampleRate);
+  const data = buffer.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < data.length; i += 1) {
+    const white = Math.random() * 2 - 1;
+    if (brown) {
+      last = (last + 0.02 * white) / 1.02;
+      data[i] = last * 3.2;
+    } else {
+      data[i] = white;
+    }
+  }
+  return buffer;
+}
+
+function loopedNoise(ac, destination, { brown = false, filterType = 'lowpass', freq = 900, gain = 0.4 }) {
+  const source = ac.createBufferSource();
+  source.buffer = noiseBuffer(ac, 2, brown);
+  source.loop = true;
+  const filter = ac.createBiquadFilter();
+  filter.type = filterType;
+  filter.frequency.value = freq;
+  const amp = ac.createGain();
+  amp.gain.value = gain;
+  source.connect(filter).connect(amp).connect(destination);
+  source.start();
+  return [source];
+}
+
+function drone(ac, destination, freq, gain, type = 'sine') {
+  const osc = ac.createOscillator();
+  osc.type = type;
+  osc.frequency.value = freq;
+  const amp = ac.createGain();
+  amp.gain.value = gain;
+  osc.connect(amp).connect(destination);
+  osc.start();
+  return osc;
+}
+
+/** Schedule fn now and then every intervalMs (with optional jitter). */
+function every(session, intervalMs, jitterMs, fn) {
+  fn();
+  const id = window.setInterval(() => {
+    if (jitterMs && Math.random() < 0.35) return; // breathing room
+    fn();
+  }, intervalMs);
+  session.timers.push(id);
+}
+
+const SCENES = {
+  'rainy-tapri'(ac, session) {
+    session.nodes.push(
+      ...loopedNoise(ac, session.master, { freq: 1100, gain: 0.34 }),
+      ...loopedNoise(ac, session.master, { brown: true, freq: 420, gain: 0.5 }),
+    );
+    // Occasional droplet plink on the tin roof.
+    every(session, 2600, 1, () => {
+      tone({
+        freq: 1400 + Math.random() * 900,
+        endFreq: 900,
+        duration: 0.14,
+        gain: 0.018,
+        destination: session.master,
+      });
+    });
+  },
+  'morning-raga'(ac, session) {
+    // Tanpura-like drone: Sa, Pa, Sa.
+    session.nodes.push(
+      drone(ac, session.master, 146.83, 0.055, 'triangle'),
+      drone(ac, session.master, 220, 0.03, 'sine'),
+      drone(ac, session.master, 293.66, 0.022, 'sine'),
+    );
+    // Slow plucked notes from a calm pentatonic set.
+    const notes = [293.66, 329.63, 369.99, 440, 493.88, 587.33];
+    let step = 0;
+    every(session, 2400, 1, () => {
+      step = Math.max(0, Math.min(notes.length - 1, step + (Math.random() < 0.5 ? -1 : 1)));
+      tone({
+        freq: notes[step],
+        type: 'triangle',
+        duration: 1.9,
+        gain: 0.05,
+        destination: session.master,
+      });
+    });
+  },
+  'lofi-evening'(ac, session) {
+    // Vinyl crackle, kept very low.
+    session.nodes.push(
+      ...loopedNoise(ac, session.master, { filterType: 'highpass', freq: 3200, gain: 0.012 }),
+    );
+    // Warm seventh chords, one every few seconds.
+    const chords = [
+      [220, 261.63, 329.63, 392], // Am7
+      [174.61, 220, 261.63, 329.63], // Fmaj7
+      [261.63, 329.63, 392, 493.88], // Cmaj7
+      [196, 246.94, 293.66, 329.63], // G6
+    ];
+    let index = 0;
+    every(session, 3400, 0, () => {
+      const chord = chords[index % chords.length];
+      index += 1;
+      chord.forEach((freq) => {
+        tone({ freq, type: 'triangle', duration: 3.6, gain: 0.026, destination: session.master });
+      });
+    });
+  },
+  'street-sounds'(ac, session) {
+    session.nodes.push(
+      ...loopedNoise(ac, session.master, { brown: true, freq: 320, gain: 0.62 }),
+      ...loopedNoise(ac, session.master, { freq: 2400, gain: 0.03 }),
+    );
+    // A distant cycle bell now and then.
+    every(session, 9000, 1, () => {
+      tone({ freq: 2093, duration: 0.5, gain: 0.02, destination: session.master });
+      tone({ freq: 2093, duration: 0.5, gain: 0.016, start: 0.22, destination: session.master });
+    });
+  },
+};
+
+function volumeToGain(volume) {
+  const v = Math.min(100, Math.max(0, Number(volume) || 0)) / 100;
+  return v * v * 0.55; // gentle curve, ambience should never shout
+}
+
+/**
+ * Start one ambience scene. 'silent' (or an unknown id) stops everything.
+ * Returns true when sound is actually playing.
+ */
+export function startMusic(id, volume = 50) {
+  stopMusic();
+  if (!id || id === 'silent' || !SCENES[id]) return false;
+  const ac = audioContext();
+  if (!ac) return false;
+  const master = ac.createGain();
+  master.gain.setValueAtTime(0, ac.currentTime);
+  master.gain.linearRampToValueAtTime(volumeToGain(volume), ac.currentTime + 0.8);
+  master.connect(ac.destination);
+  const session = { id, master, nodes: [], timers: [] };
+  music = session;
+  SCENES[id](ac, session);
+  return true;
+}
+
+export function setMusicVolume(volume) {
+  if (!music || !ctx) return;
+  music.master.gain.cancelScheduledValues(ctx.currentTime);
+  music.master.gain.linearRampToValueAtTime(volumeToGain(volume), ctx.currentTime + 0.15);
+}
+
+export function stopMusic() {
+  if (!music) return;
+  const session = music;
+  music = null;
+  session.timers.forEach((id) => window.clearInterval(id));
+  if (ctx) {
+    const now = ctx.currentTime;
+    session.master.gain.cancelScheduledValues(now);
+    session.master.gain.setValueAtTime(session.master.gain.value, now);
+    session.master.gain.linearRampToValueAtTime(0, now + 0.35);
+    window.setTimeout(() => {
+      session.nodes.forEach((node) => {
+        try { node.stop(); } catch { /* already stopped */ }
+        try { node.disconnect(); } catch { /* already gone */ }
+      });
+      try { session.master.disconnect(); } catch { /* already gone */ }
+    }, 450);
+  }
+}
+
+export function currentMusic() {
+  return music ? music.id : 'silent';
 }

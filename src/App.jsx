@@ -2,22 +2,31 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TapriCanvas from './components/TapriCanvas.jsx';
 import {
   CHAI_TYPES,
+  CUP_SIZES,
+  DAILY_LIMIT,
+  HEALTH_ZONES,
+  MUSIC_OPTIONS,
+  SUGAR_LEVELS,
   addChai,
+  canAddChai,
   dateKey,
   dayTotal,
   emptyDay,
+  healthFor,
   lastSevenDays,
   moodFor,
+  normalizeSettings,
   normalizeState,
   randomLine,
-  receiptText,
+  remainingToday,
   resetState,
   streak,
   titleFor,
   totals,
   undoChai,
 } from './lib/chaiStore.js';
-import { playChaiAdded, playClink } from './lib/sound.js';
+import { playChaiAdded, playClink, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
+import { downloadReceiptImage, shareReceiptImage } from './lib/receiptImage.js';
 
 const DATA_KEY = 'chai-lover:data:v1';
 const SETTINGS_KEY = 'chai-lover:settings:v1';
@@ -46,19 +55,12 @@ function systemTheme() {
 
 export default function App() {
   const [state, setState] = useState(() => normalizeState(loadJson(DATA_KEY, null)));
-  const [settings, setSettings] = useState(() => ({
-    theme: null, // null = follow system
-    muted: false,
-    rain: false,
-    evening: false,
-    price: 20,
-    type: 'adrak',
-    ...loadJson(SETTINGS_KEY, {}),
-  }));
+  const [settings, setSettings] = useState(() => normalizeSettings(loadJson(SETTINGS_KEY, {})));
   const [today, setToday] = useState(() => dateKey());
   const [burstKey, setBurstKey] = useState(0);
   const [toast, setToast] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [musicPlaying, setMusicPlaying] = useState(false);
   const [line] = useState(() => randomLine());
   const [reducedMotion, setReducedMotion] = useState(
     () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
@@ -92,10 +94,35 @@ export default function App() {
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
+  // Sections rise in as they scroll into view.
+  useEffect(() => {
+    const els = document.querySelectorAll('.reveal');
+    if (reducedMotion || !('IntersectionObserver' in window)) {
+      els.forEach((el) => el.classList.add('in'));
+      return undefined;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('in');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.1 },
+    );
+    els.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [reducedMotion]);
+
+  // Never leave ambience running after the page goes away.
+  useEffect(() => () => stopMusic(), []);
+
   const showToast = useCallback((message) => {
     setToast(message);
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(''), 2600);
+    toastTimer.current = window.setTimeout(() => setToast(''), 2800);
   }, []);
 
   const day = state.days[today] || emptyDay();
@@ -104,14 +131,28 @@ export default function App() {
   const week = useMemo(() => lastSevenDays(state, today), [state, today]);
   const streakDays = useMemo(() => streak(state, today), [state, today]);
   const title = titleFor(todayCount);
-  const price = Math.max(0, Math.round(Number(settings.price) || 0));
-  const maxBar = Math.max(1, ...week.map((d) => d.total));
+  const health = useMemo(
+    () => healthFor(todayCount, { cupSize: settings.cupSize, sugar: settings.sugar }),
+    [todayCount, settings.cupSize, settings.sugar],
+  );
+  const atLimit = !canAddChai(state, today);
+  const remaining = remainingToday(state, today);
+  const goalReached = todayCount >= settings.goal;
+  const maxBar = Math.max(DAILY_LIMIT, ...week.map((d) => d.total));
+
+  const setSetting = (patch) => setSettings((prev) => normalizeSettings({ ...prev, ...patch }));
 
   const handleAdd = () => {
+    if (atLimit) return;
     setState((prev) => addChai(prev, settings.type, dateKey()));
     setToday(dateKey());
     setBurstKey((k) => k + 1);
     playChaiAdded(settings.muted);
+    if (todayCount + 1 === DAILY_LIMIT) {
+      showToast('That is 15 cups — today\'s limit is complete. See you tomorrow.');
+    } else if (todayCount + 1 === settings.goal) {
+      showToast(`Daily goal of ${settings.goal} cups reached.`);
+    }
   };
 
   const handleUndo = () => {
@@ -126,26 +167,65 @@ export default function App() {
     showToast('All chai history cleared. Fresh kettle, fresh start.');
   };
 
-  const shareReceipt = async () => {
-    const text = receiptText(state, price, today);
+  const receiptData = () => ({
+    name: settings.name,
+    dateLabel: today,
+    rows: CHAI_TYPES.map((t) => ({
+      label: t.label,
+      count: day[t.id],
+      amount: day[t.id] * settings.price,
+    })),
+    total: todayCount,
+    totalAmount: todayCount * settings.price,
+    title: title.title,
+    mood: moodFor(todayCount),
+    streakDays,
+    goal: settings.goal,
+  });
+
+  const handleShareReceipt = async () => {
     try {
-      if (navigator.share) {
-        await navigator.share({ title: 'Chai Lover receipt', text });
-        return;
-      }
-      throw new Error('no share');
-    } catch (err) {
-      if (err?.name === 'AbortError') return;
-      try {
-        await navigator.clipboard.writeText(text);
-        showToast('Receipt copied. Paste it anywhere.');
-      } catch {
-        showToast('Copy failed in this browser.');
-      }
+      const result = await shareReceiptImage(receiptData());
+      if (result === 'downloaded') showToast('Receipt image downloaded. Send it anywhere.');
+      if (result === 'shared') showToast('Receipt shared.');
+    } catch {
+      showToast('Could not create the receipt image in this browser.');
     }
   };
 
-  const setSetting = (patch) => setSettings((prev) => ({ ...prev, ...patch }));
+  const handleDownloadReceipt = async () => {
+    try {
+      await downloadReceiptImage(receiptData());
+      showToast('Receipt image downloaded.');
+    } catch {
+      showToast('Could not create the receipt image in this browser.');
+    }
+  };
+
+  const handleMusicChoice = (id) => {
+    setSetting({ music: id });
+    if (id === 'silent') {
+      stopMusic();
+      setMusicPlaying(false);
+      return;
+    }
+    // Picking a scene is a user gesture, so it can start right away.
+    setMusicPlaying(startMusic(id, settings.musicVolume));
+  };
+
+  const handleMusicToggle = () => {
+    if (musicPlaying) {
+      stopMusic();
+      setMusicPlaying(false);
+    } else if (settings.music !== 'silent') {
+      setMusicPlaying(startMusic(settings.music, settings.musicVolume));
+    }
+  };
+
+  const handleVolume = (value) => {
+    setSetting({ musicVolume: value });
+    setMusicVolume(value);
+  };
 
   return (
     <div className="min-h-screen">
@@ -162,42 +242,24 @@ export default function App() {
             <h1 className="mt-3 font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
               How many chai
               <br />
-              today, <span style={{ color: 'var(--accent)' }}>Chai Lover?</span>
+              today,{' '}
+              <span style={{ color: 'var(--accent)' }}>{settings.name || 'Chai Lover'}?</span>
             </h1>
             <p className="mt-4 max-w-md text-base leading-relaxed" style={{ color: 'var(--muted)' }}>
-              Tap once for every cup. Keep your streak alive, watch the week fill up,
-              and take home a little receipt. No account, no fuss — it all lives in your browser.
+              Tap once for every cup, keep your streak, and see what your chai
+              is doing to your body. Everything is saved in your browser — no account.
             </p>
             <p className="mt-4 text-sm italic" style={{ color: 'var(--muted)' }}>
               “{line}”
             </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <a href="#counter" className="btn-primary inline-flex min-h-[48px] items-center px-6 text-base">
-                Count my chai
-              </a>
-              <a
-                href={GITHUB_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="btn-ghost inline-flex min-h-[48px] items-center px-6 text-base"
-              >
-                View source
-              </a>
-            </div>
-            <dl className="mt-8 grid max-w-md grid-cols-3 gap-3 text-center">
-              <div className="card px-2 py-3">
-                <dt className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>Today</dt>
-                <dd className="tabular font-display text-2xl font-bold">{stats.today}</dd>
-              </div>
-              <div className="card px-2 py-3">
-                <dt className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>Streak</dt>
-                <dd className="tabular font-display text-2xl font-bold">{streakDays}d</dd>
-              </div>
-              <div className="card px-2 py-3">
-                <dt className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>All time</dt>
-                <dd className="tabular font-display text-2xl font-bold">{stats.all}</dd>
-              </div>
-            </dl>
+            <a href="#counter" className="btn-primary mt-6 inline-flex min-h-[48px] items-center px-6 text-base">
+              Count my chai
+            </a>
+            <p className="tabular mt-6 text-sm" style={{ color: 'var(--muted)' }}>
+              Today <strong style={{ color: 'var(--text)' }}>{stats.today}</strong>
+              {'  ·  '}Streak <strong style={{ color: 'var(--text)' }}>{streakDays} day{streakDays === 1 ? '' : 's'}</strong>
+              {'  ·  '}All time <strong style={{ color: 'var(--text)' }}>{stats.all}</strong>
+            </p>
           </div>
 
           <div className="card overflow-hidden">
@@ -211,30 +273,17 @@ export default function App() {
               className="flex flex-wrap items-center gap-2 border-t px-4 py-3"
               style={{ borderColor: 'var(--border)' }}
             >
-              <Toggle
-                label="Rain"
-                pressed={settings.rain}
-                onClick={() => setSetting({ rain: !settings.rain })}
-              />
-              <Toggle
-                label="Evening"
-                pressed={settings.evening}
-                onClick={() => setSetting({ evening: !settings.evening })}
-              />
-              <Toggle
-                label={settings.muted ? 'Sound off' : 'Sound on'}
-                pressed={!settings.muted}
-                onClick={() => setSetting({ muted: !settings.muted })}
-              />
+              <Toggle label="Rain" pressed={settings.rain} onClick={() => setSetting({ rain: !settings.rain })} />
+              <Toggle label="Evening" pressed={settings.evening} onClick={() => setSetting({ evening: !settings.evening })} />
               <span className="ml-auto hidden text-xs sm:block" style={{ color: 'var(--muted)' }}>
-                The tapri reacts when you add a chai.
+                The stall reacts when you add a chai.
               </span>
             </div>
           </div>
         </section>
 
-        {/* Counter */}
-        <section id="counter" className="scroll-mt-24 pt-12">
+        {/* Counter + receipt */}
+        <section id="counter" className="reveal scroll-mt-24 pt-12">
           <p className="eyebrow">Today&apos;s counter</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">One tap per cup</h2>
 
@@ -243,19 +292,16 @@ export default function App() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="text-sm font-medium" style={{ color: 'var(--muted)' }}>
-                    Chai today
+                    Chai today · limit {DAILY_LIMIT} cups
                   </p>
-                  <p
-                    key={todayCount}
-                    className="pop tabular font-display text-7xl font-extrabold leading-none"
-                    aria-live="polite"
-                    aria-label={`${todayCount} chai today`}
-                  >
-                    {todayCount}
+                  <p className="font-display text-7xl font-extrabold leading-none" aria-live="polite" aria-label={`${todayCount} of ${DAILY_LIMIT} chai today`}>
+                    <span key={todayCount} className="count-pop tabular">{todayCount}</span>
+                    <span className="tabular text-3xl font-bold" style={{ color: 'var(--muted)' }}> / {DAILY_LIMIT}</span>
                   </p>
                 </div>
                 <div
-                  className="w-full rounded-2xl border px-4 py-3 text-left sm:w-auto sm:text-right"
+                  key={title.title}
+                  className="receipt-card w-full rounded-2xl border px-4 py-3 text-left sm:w-auto sm:text-right"
                   style={{ borderColor: 'var(--border)', background: 'var(--accent-soft)' }}
                 >
                   <p className="font-display text-lg font-bold" style={{ color: 'var(--accent-strong)' }}>
@@ -264,6 +310,35 @@ export default function App() {
                   <p className="max-w-[260px] text-xs leading-relaxed sm:ml-auto" style={{ color: 'var(--muted)' }}>
                     {title.line}
                   </p>
+                </div>
+              </div>
+
+              {/* Goal progress */}
+              <div className="mt-6">
+                <div className="flex items-baseline justify-between text-sm">
+                  <span className="font-semibold">
+                    {goalReached ? 'Daily goal reached' : `Goal: ${settings.goal} cups`}
+                  </span>
+                  <span className="tabular" style={{ color: 'var(--muted)' }}>
+                    {Math.min(todayCount, settings.goal)} / {settings.goal}
+                  </span>
+                </div>
+                <div
+                  className="mt-2 h-2.5 overflow-hidden rounded-full"
+                  style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}
+                  role="progressbar"
+                  aria-valuenow={Math.min(todayCount, settings.goal)}
+                  aria-valuemin={0}
+                  aria-valuemax={settings.goal}
+                  aria-label="Progress to your daily chai goal"
+                >
+                  <div
+                    className="bar-fill h-full rounded-full"
+                    style={{
+                      width: `${Math.min(100, (todayCount / settings.goal) * 100)}%`,
+                      background: goalReached ? 'var(--green)' : 'var(--accent)',
+                    }}
+                  />
                 </div>
               </div>
 
@@ -296,9 +371,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleAdd}
+                  disabled={atLimit}
                   className="btn-primary min-h-[60px] flex-1 px-8 font-display text-xl sm:flex-none sm:px-12"
                 >
-                  +1 Chai
+                  {atLimit ? 'Limit complete' : '+1 Chai'}
                 </button>
                 <button
                   type="button"
@@ -309,55 +385,47 @@ export default function App() {
                   Undo
                 </button>
                 <p className="text-sm" style={{ color: 'var(--muted)' }} aria-live="polite">
-                  {streakDays > 0
-                    ? `${streakDays} day${streakDays === 1 ? '' : 's'} of chai in a row. Keep it brewing.`
-                    : 'Add a chai to start your streak.'}
+                  {atLimit
+                    ? 'No more chai today.'
+                    : `${remaining} cup${remaining === 1 ? '' : 's'} left within today's limit.`}
                 </p>
               </div>
 
-              <div className="mt-7 border-t pt-5" style={{ borderColor: 'var(--border)' }}>
-                <p className="text-sm font-semibold">Today by type</p>
-                <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-                  {CHAI_TYPES.map((type) => (
-                    <div key={type.id} className="flex items-center gap-3 text-sm">
-                      <span className="w-16 shrink-0 font-medium">{type.label}</span>
-                      <span
-                        className="h-2 flex-1 overflow-hidden rounded-full"
-                        style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}
-                      >
-                        <span
-                          className="bar-fill block h-full rounded-full"
-                          style={{
-                            width: `${todayCount ? (day[type.id] / todayCount) * 100 : 0}%`,
-                            background: type.id === 'elaichi' ? 'var(--green)' : 'var(--accent)',
-                          }}
-                        />
-                      </span>
-                      <span className="tabular w-6 text-right font-bold">{day[type.id]}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              {atLimit && (
+                <p
+                  className="limit-note mt-4 rounded-xl border px-4 py-3 text-sm font-medium"
+                  style={{ borderColor: 'var(--terracotta)', background: 'var(--accent-soft)' }}
+                  role="status"
+                >
+                  You have reached the 15-cup daily limit. That is plenty of caffeine for one
+                  day — drink some water, and the counter opens again tomorrow. Undo still works
+                  if a tap was a mistake.
+                </p>
+              )}
             </div>
 
             {/* Receipt */}
             <div className="card p-5 sm:p-6">
               <p className="eyebrow">Daily receipt</p>
-              <div className="receipt mt-4 rounded-xl p-4 font-mono text-[13px] leading-relaxed">
+              <div
+                key={`${todayCount}-${settings.name}`}
+                className="receipt receipt-card mt-4 rounded-xl p-4 font-mono text-[13px] leading-relaxed"
+              >
                 <p className="text-center font-bold tracking-wide">CHAI LOVER</p>
+                {settings.name && <p className="text-center">{settings.name}</p>}
                 <p className="text-center" style={{ color: 'var(--muted)' }}>{today}</p>
                 <div className="my-3 border-t border-dashed" style={{ borderColor: 'var(--border)' }} />
                 {CHAI_TYPES.filter((t) => day[t.id] > 0).map((t) => (
                   <p key={t.id} className="flex justify-between">
                     <span>{t.label} × {day[t.id]}</span>
-                    <span className="tabular">₹{day[t.id] * price}</span>
+                    <span className="tabular">₹{day[t.id] * settings.price}</span>
                   </p>
                 ))}
                 {todayCount === 0 && <p style={{ color: 'var(--muted)' }}>No chai yet today</p>}
                 <div className="my-3 border-t border-dashed" style={{ borderColor: 'var(--border)' }} />
                 <p className="flex justify-between font-bold">
                   <span>Total · {todayCount} chai</span>
-                  <span className="tabular">₹{todayCount * price}</span>
+                  <span className="tabular">₹{todayCount * settings.price}</span>
                 </p>
                 <p className="mt-1 flex justify-between gap-3">
                   <span>Title</span>
@@ -367,11 +435,226 @@ export default function App() {
                   <span>Mood</span>
                   <span className="whitespace-nowrap">{moodFor(todayCount)}</span>
                 </p>
+                <p className="flex justify-between gap-3">
+                  <span>Streak</span>
+                  <span className="tabular whitespace-nowrap">{streakDays} day{streakDays === 1 ? '' : 's'}</span>
+                </p>
               </div>
 
-              <label className="mt-4 flex items-center justify-between gap-3 text-sm font-medium">
-                Price per chai (₹)
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button type="button" onClick={handleShareReceipt} className="btn-primary min-h-[48px] px-4">
+                  Share image
+                </button>
+                <button type="button" onClick={handleDownloadReceipt} className="btn-ghost min-h-[48px] px-4">
+                  Download PNG
+                </button>
+              </div>
+              <p className="mt-3 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+                A clean receipt image, ready for WhatsApp or Instagram.
+              </p>
+            </div>
+          </div>
+
+          {/* Week graph */}
+          <div className="card mt-4 p-5 sm:p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-display text-lg font-bold">Last 7 days</h3>
+              <p className="tabular text-sm" style={{ color: 'var(--muted)' }}>
+                Week {stats.week} · Month {stats.month} · All time {stats.all}
+              </p>
+            </div>
+            <div
+              className="mt-5 flex h-36 items-end gap-2 sm:gap-3"
+              role="img"
+              aria-label={`Chai per day for the last 7 days: ${week.map((d) => `${d.label} ${d.total}`).join(', ')}`}
+            >
+              {week.map((d, i) => (
+                <div key={d.key} className="flex flex-1 flex-col items-center gap-2">
+                  <span className="tabular text-xs font-bold">{d.total || ''}</span>
+                  <div
+                    className="flex w-full items-end rounded-t-lg"
+                    style={{ height: '96px', background: 'var(--surface-2)', border: '1px solid var(--border)' }}
+                  >
+                    <div
+                      className="graph-bar w-full rounded-t-lg"
+                      style={{
+                        height: `${Math.max(d.total ? 8 : 0, (d.total / maxBar) * 100)}%`,
+                        background: d.isToday ? 'var(--accent)' : 'var(--terracotta)',
+                        opacity: d.isToday ? 1 : 0.75,
+                        animationDelay: `${i * 70}ms`,
+                      }}
+                    />
+                  </div>
+                  <span
+                    className="text-[11px] font-semibold uppercase tracking-wide"
+                    style={{ color: d.isToday ? 'var(--accent-strong)' : 'var(--muted)' }}
+                  >
+                    {d.isToday ? 'Today' : d.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Health */}
+        <section id="health" className="reveal scroll-mt-24 pt-14">
+          <p className="eyebrow">Chai and your body</p>
+          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">
+            What {todayCount === 0 ? 'your chai' : `${todayCount} cup${todayCount === 1 ? '' : 's'}`} means today
+          </h2>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
+            Estimates use your cup size and sugar choice from Customize below.
+            A cup of chai carries roughly 30–50 mg of caffeine; up to about 400 mg a day
+            is the commonly cited reference for most healthy adults.
+          </p>
+
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            <div className="card p-5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                Caffeine today
+              </p>
+              <p className="tabular mt-1 font-display text-3xl font-extrabold">
+                {health.caffeineMg} <span className="text-base font-bold" style={{ color: 'var(--muted)' }}>mg</span>
+              </p>
+              <div
+                className="mt-3 h-2 overflow-hidden rounded-full"
+                style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}
+                role="progressbar"
+                aria-valuenow={health.caffeineShare}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={`Caffeine is ${health.caffeineShare} percent of the 400 milligram daily reference`}
+              >
+                <div
+                  className="bar-fill h-full rounded-full"
+                  style={{
+                    width: `${health.caffeineShare}%`,
+                    background: health.overCaffeineReference ? 'var(--terracotta)' : 'var(--accent)',
+                  }}
+                />
+              </div>
+              <p className="mt-2 text-xs" style={{ color: health.overCaffeineReference ? 'var(--terracotta)' : 'var(--muted)' }}>
+                {health.overCaffeineReference
+                  ? 'Above the 400 mg daily reference. Time to switch to water.'
+                  : `${health.caffeineShare}% of the 400 mg daily reference · about ${health.caffeinePerCup} mg per cup`}
+              </p>
+            </div>
+            <div className="card p-5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                Sugar today
+              </p>
+              <p className="tabular mt-1 font-display text-3xl font-extrabold">
+                {health.sugarGrams} <span className="text-base font-bold" style={{ color: 'var(--muted)' }}>g</span>
+              </p>
+              <p className="mt-3 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+                {health.teaspoons === 0
+                  ? 'No sugar in your chai. Your teeth and waistline approve.'
+                  : `${health.teaspoons} teaspoon${health.teaspoons === 1 ? '' : 's'} of sugar across today's cups. For reference, keeping free sugar under about 50 g a day is a common guideline.`}
+              </p>
+            </div>
+            <div className="card p-5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                Calories today
+              </p>
+              <p className="tabular mt-1 font-display text-3xl font-extrabold">
+                {health.calories} <span className="text-base font-bold" style={{ color: 'var(--muted)' }}>kcal</span>
+              </p>
+              <p className="mt-3 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+                From milk and sugar in your cups. Chai still counts as fluid,
+                but caffeine makes you pass urine a little more — keep water nearby.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {HEALTH_ZONES.map((zone) => {
+              const here = health.zone?.id === zone.id;
+              return (
+                <article
+                  key={zone.id}
+                  className="card p-5"
+                  style={here ? { borderColor: 'var(--accent)', boxShadow: 'inset 0 0 0 1px var(--accent), var(--shadow)' } : undefined}
+                  aria-current={here ? 'true' : undefined}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="tabular text-sm font-extrabold" style={{ color: 'var(--accent-strong)' }}>
+                      {zone.range}
+                    </p>
+                    {here && (
+                      <span
+                        className="rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide"
+                        style={{ background: 'var(--accent)', color: '#1d1305' }}
+                      >
+                        You are here
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="mt-2 font-display text-base font-bold">{zone.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
+                    {zone.summary}
+                  </p>
+                  <ul className="mt-3 space-y-2 text-[13px] leading-relaxed" style={{ color: 'var(--muted)' }}>
+                    {zone.points.map((point) => (
+                      <li key={point} className="flex gap-2">
+                        <span aria-hidden="true" style={{ color: 'var(--green)' }}>•</span>
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              );
+            })}
+          </div>
+
+          <p className="mt-4 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+            General information only, not medical advice. If you are pregnant, have a heart
+            condition, anxiety, reflux, or take regular medicine, ask your doctor how much
+            caffeine is right for you.
+          </p>
+        </section>
+
+        {/* Customize */}
+        <section id="customize" className="reveal scroll-mt-24 pt-14">
+          <p className="eyebrow">Make it yours</p>
+          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">Customize</h2>
+
+          <div className="card mt-6 grid gap-x-8 gap-y-6 p-5 sm:p-6 lg:grid-cols-2">
+            <div>
+              <label htmlFor="chai-name" className="text-sm font-semibold">Your name</label>
+              <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>Shown on your receipt and greeting.</p>
+              <input
+                id="chai-name"
+                type="text"
+                value={settings.name}
+                maxLength={24}
+                placeholder="e.g. Ritesh"
+                autoComplete="name"
+                onChange={(e) => setSetting({ name: e.target.value })}
+                className="field mt-2 w-full"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="chai-goal" className="text-sm font-semibold">Daily goal</label>
+                <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>Cups you aim for.</p>
+                <select
+                  id="chai-goal"
+                  value={settings.goal}
+                  onChange={(e) => setSetting({ goal: e.target.value })}
+                  className="field tabular mt-2 w-full"
+                >
+                  {Array.from({ length: DAILY_LIMIT }, (_, i) => i + 1).map((n) => (
+                    <option key={n} value={n}>{n} cup{n === 1 ? '' : 's'}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="chai-price" className="text-sm font-semibold">Price per chai (₹)</label>
+                <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>For the receipt total.</p>
                 <input
+                  id="chai-price"
                   type="number"
                   min="0"
                   max="1000"
@@ -379,67 +662,113 @@ export default function App() {
                   inputMode="numeric"
                   value={settings.price}
                   onChange={(e) => setSetting({ price: e.target.value })}
-                  className="tabular min-h-[44px] w-24 rounded-lg border bg-transparent px-3 text-right"
-                  style={{ borderColor: 'var(--border)' }}
+                  className="field tabular mt-2 w-full"
                 />
-              </label>
-
-              <button type="button" onClick={shareReceipt} className="btn-ghost mt-4 min-h-[48px] w-full px-5">
-                Share receipt
-              </button>
-            </div>
-          </div>
-
-          {/* Stats + week graph */}
-          <div className="mt-4 grid gap-4 lg:grid-cols-3">
-            <div className="grid grid-cols-2 gap-4 lg:col-span-1">
-              <StatCard label="Today" value={stats.today} />
-              <StatCard label="Last 7 days" value={stats.week} />
-              <StatCard label="This month" value={stats.month} />
-              <StatCard label="All time" value={stats.all} />
-            </div>
-
-            <div className="card p-5 sm:p-6 lg:col-span-2">
-              <div className="flex items-baseline justify-between gap-3">
-                <h3 className="font-display text-lg font-bold">Last 7 days</h3>
-                <p className="text-sm" style={{ color: 'var(--muted)' }}>
-                  Streak: <strong className="tabular" style={{ color: 'var(--green)' }}>{streakDays} day{streakDays === 1 ? '' : 's'}</strong>
-                </p>
               </div>
-              <div
-                className="mt-5 flex h-36 items-end gap-2 sm:gap-3"
-                role="img"
-                aria-label={`Chai per day for the last 7 days: ${week.map((d) => `${d.label} ${d.total}`).join(', ')}`}
-              >
-                {week.map((d) => (
-                  <div key={d.key} className="flex flex-1 flex-col items-center gap-2">
-                    <span className="tabular text-xs font-bold">{d.total || ''}</span>
-                    <div
-                      className="flex w-full items-end rounded-t-lg"
-                      style={{ height: '96px', background: 'var(--surface-2)', border: '1px solid var(--border)' }}
-                    >
-                      <div
-                        className="bar-fill w-full rounded-t-lg"
-                        style={{
-                          height: `${Math.max(d.total ? 10 : 0, (d.total / maxBar) * 100)}%`,
-                          background: d.isToday ? 'var(--accent)' : 'var(--terracotta)',
-                          opacity: d.isToday ? 1 : 0.75,
-                        }}
-                      />
-                    </div>
-                    <span
-                      className="text-[11px] font-semibold uppercase tracking-wide"
-                      style={{ color: d.isToday ? 'var(--accent-strong)' : 'var(--muted)' }}
-                    >
-                      {d.isToday ? 'Today' : d.label}
-                    </span>
-                  </div>
+            </div>
+
+            <fieldset>
+              <legend className="text-sm font-semibold">Sugar in your chai</legend>
+              <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>Changes the sugar and calorie estimate.</p>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                {SUGAR_LEVELS.map((level) => (
+                  <button
+                    key={level.id}
+                    type="button"
+                    className="chip min-h-[48px] px-2 text-sm font-semibold"
+                    aria-pressed={settings.sugar === level.id}
+                    onClick={() => setSetting({ sugar: level.id })}
+                  >
+                    {level.label}
+                  </button>
                 ))}
               </div>
+            </fieldset>
+
+            <fieldset>
+              <legend className="text-sm font-semibold">Your cup size</legend>
+              <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>Changes the caffeine estimate.</p>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                {CUP_SIZES.map((size) => (
+                  <button
+                    key={size.id}
+                    type="button"
+                    className="chip min-h-[48px] px-2 py-1.5"
+                    aria-pressed={settings.cupSize === size.id}
+                    onClick={() => setSetting({ cupSize: size.id })}
+                  >
+                    <span className="block text-sm font-semibold">{size.label}</span>
+                    <span className="block text-[11px]" style={{ color: 'var(--muted)' }}>{size.detail}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <div>
+              <label htmlFor="chai-music" className="text-sm font-semibold">Background music</label>
+              <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>
+                Gentle stall ambience, made in your browser. It only plays when you ask.
+              </p>
+              <div className="mt-2 flex gap-2">
+                <select
+                  id="chai-music"
+                  value={settings.music}
+                  onChange={(e) => handleMusicChoice(e.target.value)}
+                  className="field min-w-0 flex-1"
+                >
+                  {MUSIC_OPTIONS.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label} — {option.detail}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleMusicToggle}
+                  disabled={settings.music === 'silent'}
+                  className="btn-ghost min-h-[48px] shrink-0 px-5"
+                  aria-label={musicPlaying ? 'Pause background music' : 'Play background music'}
+                >
+                  {musicPlaying ? 'Pause' : 'Play'}
+                </button>
+              </div>
+              <label className="mt-1 flex items-center gap-3 text-sm">
+                <span className="shrink-0 font-medium" style={{ color: 'var(--muted)' }}>Volume</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={settings.musicVolume}
+                  onChange={(e) => handleVolume(e.target.value)}
+                  className="w-full"
+                  aria-label="Background music volume"
+                />
+                <span className="tabular w-10 shrink-0 text-right" style={{ color: 'var(--muted)' }}>
+                  {settings.musicVolume}%
+                </span>
+              </label>
+            </div>
+
+            <div>
+              <p className="text-sm font-semibold">Tap sounds</p>
+              <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>
+                Cup clink, coin and kettle whistle when you add a chai.
+              </p>
+              <button
+                type="button"
+                className="chip mt-2 min-h-[48px] px-5 text-sm font-semibold"
+                aria-pressed={!settings.muted}
+                onClick={() => setSetting({ muted: !settings.muted })}
+              >
+                {settings.muted ? 'Sounds off' : 'Sounds on'}
+              </button>
+              <p className="mt-3 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+                Theme is in the top bar. Every choice here is saved on this device.
+              </p>
             </div>
           </div>
 
-          {/* Reset */}
           <div className="mt-4 flex flex-wrap items-center gap-3">
             {!confirmReset ? (
               <button
@@ -470,59 +799,31 @@ export default function App() {
               </>
             )}
             <span className="text-xs" style={{ color: 'var(--muted)' }}>
-              Your counts are saved only in this browser (localStorage). Nothing is uploaded.
+              Your counts live only in this browser. Nothing is uploaded.
             </span>
           </div>
         </section>
 
-        {/* Features */}
-        <section className="pt-14">
-          <p className="eyebrow">Why Chai Lover</p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">Small ritual, honest count</h2>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Feature
-              title="One tap per cup"
-              text="Pick cutting, adrak, elaichi or masala and tap +1. Undo if your thumb got excited."
-            />
-            <Feature
-              title="Streaks and titles"
-              text="From Just Started to Chai Pagal, your daily count earns a title and keeps the streak warm."
-            />
-            <Feature
-              title="A living tapri"
-              text="Kettle steam, blue flame, string lights, rain and evening modes — the stall reacts to every cup."
-            />
-            <Feature
-              title="Private by design"
-              text="Everything stays in localStorage on your device. No login, no backend, no tracking."
-            />
-          </div>
-        </section>
-
         {/* FAQ */}
-        <section className="pt-14">
+        <section className="reveal pt-14">
           <p className="eyebrow">Questions</p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">Before your next cup</h2>
+          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">Good to know</h2>
           <div className="card mt-6 divide-y" style={{ borderColor: 'var(--border)' }}>
             <Faq
+              q="Why is there a 15-cup limit?"
+              a="Fifteen cups is far beyond what most bodies handle well — at a regular cup size that is roughly 675 mg of caffeine. The counter stops there so the fun never turns into a sleepless night. Undo still works if you tapped by mistake, and a fresh count starts at midnight."
+            />
+            <Faq
               q="Where is my chai data saved?"
-              a="Only in your browser's localStorage on this device. Close the tab, come back tomorrow, and your counts, streak and graph are still here. Nothing is sent to a server."
+              a="Only in your browser's local storage on this device — counts, streak, graph and every Customize choice. Close the tab, come back tomorrow, and it is all still here. Nothing is sent to a server, and there is no account."
             />
             <Faq
-              q="What happens at midnight?"
-              a="A new day starts with a fresh count of zero. Yesterday moves into the 7-day graph and your streak keeps counting as long as you have chai every day."
+              q="How are caffeine, sugar and calories estimated?"
+              a="From your cup size and sugar choice: a small cutting glass is counted as about 30 mg of caffeine, a regular cup 45 mg and a large mug 70 mg. One teaspoon of sugar is about 4 g and 16 kcal. Real chai varies with strength and recipe, so treat the numbers as a guide, not a measurement."
             />
             <Faq
-              q="I tapped +1 by mistake. Now what?"
-              a="Hit Undo and the last chai comes off, even if you logged it yesterday. Reset clears the whole history, and it always asks first."
-            />
-            <Faq
-              q="How is the money on the receipt calculated?"
-              a="Today's cups multiplied by your price per chai, which starts at ₹20. Change the rate on the receipt card and the total updates instantly."
-            />
-            <Faq
-              q="Does it work offline?"
-              a="Yes. After the first load the counter, graph and receipt all work without a connection, because there is no backend at all."
+              q="How do I send my receipt to someone?"
+              a="Tap Share image. On a phone it opens your share sheet so you can send the receipt picture straight to WhatsApp or Instagram. Where sharing is not supported, the same button downloads the PNG instead — Download PNG always saves it to your device."
             />
           </div>
         </section>
@@ -544,7 +845,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="toast fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full border px-5 py-3 text-sm font-semibold shadow-lg"
+          className="toast fixed bottom-5 left-1/2 z-50 w-max max-w-[92vw] -translate-x-1/2 rounded-full border px-5 py-3 text-center text-sm font-semibold shadow-lg"
           style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
         >
           {toast}
@@ -575,12 +876,6 @@ function Header({ theme, onToggleTheme }) {
           </span>
           <span className="font-display text-lg font-extrabold tracking-tight">Chai Lover</span>
         </a>
-        <span
-          className="hidden rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider sm:inline-block"
-          style={{ borderColor: 'var(--border)', color: 'var(--green)', background: 'var(--green-soft)' }}
-        >
-          Live demo
-        </span>
         <nav className="ml-auto flex items-center gap-2">
           <a
             href={GITHUB_URL}
@@ -614,28 +909,6 @@ function Toggle({ label, pressed, onClick }) {
     >
       {label}
     </button>
-  );
-}
-
-function StatCard({ label, value }) {
-  return (
-    <div className="card p-4">
-      <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
-        {label}
-      </p>
-      <p className="tabular mt-1 font-display text-3xl font-extrabold">{value}</p>
-    </div>
-  );
-}
-
-function Feature({ title, text }) {
-  return (
-    <article className="card p-5">
-      <h3 className="font-display text-base font-bold">{title}</h3>
-      <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
-        {text}
-      </p>
-    </article>
   );
 }
 

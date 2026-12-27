@@ -1,13 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DAILY_LIMIT,
   addChai,
+  canAddChai,
   dateKey,
   dayTotal,
   emptyState,
+  healthFor,
+  healthZoneFor,
   lastSevenDays,
+  normalizeSettings,
   normalizeState,
   receiptText,
+  remainingToday,
   resetState,
   shiftKey,
   streak,
@@ -116,8 +122,8 @@ test('titles follow the daily count', () => {
   assert.equal(titleFor(1).title, 'Just Started');
   assert.equal(titleFor(3).title, 'Chai Lover');
   assert.equal(titleFor(5).title, 'Tapri Regular');
-  assert.equal(titleFor(8).title, 'Chai Pagal');
-  assert.equal(titleFor(20).title, 'Chai Pagal');
+  assert.equal(titleFor(8).title, 'Chai Legend');
+  assert.equal(titleFor(15).title, 'Chai Legend');
 });
 
 test('receipt lists types, money and title', () => {
@@ -126,7 +132,7 @@ test('receipt lists types, money and title', () => {
   s = addChai(s, 'adrak', TODAY);
   s = addChai(s, 'cutting', TODAY);
   const text = receiptText(s, 20, TODAY);
-  assert.match(text, /Adrak x 2 {2}Rs 40/);
+  assert.match(text, /Ginger x 2 {2}Rs 40/);
   assert.match(text, /Cutting x 1 {2}Rs 20/);
   assert.match(text, /Total: 3 chai {2}\| {2}Rs 60/);
   assert.match(text, /Title: Chai Lover/);
@@ -137,4 +143,99 @@ test('date helpers use local calendar days', () => {
   assert.equal(dateKey(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
   assert.equal(shiftKey('2026-12-31', 1), '2027-01-01');
   assert.equal(shiftKey('2026-03-01', -1), '2026-02-28');
+});
+
+
+test('daily limit: 15 cups max, button logic and undo reopens it', () => {
+  let s = emptyState();
+  for (let i = 0; i < 20; i += 1) s = addChai(s, 'cutting', TODAY);
+  assert.equal(dayTotal(s.days[TODAY]), DAILY_LIMIT, 'never above 15');
+  assert.equal(canAddChai(s, TODAY), false);
+  assert.equal(remainingToday(s, TODAY), 0);
+  assert.equal(addChai(s, 'adrak', TODAY), s, 'add at limit is a no-op');
+  s = undoChai(s);
+  assert.equal(dayTotal(s.days[TODAY]), 14);
+  assert.equal(canAddChai(s, TODAY), true, 'undo below limit allows adding again');
+  s = addChai(s, 'masala', TODAY);
+  assert.equal(dayTotal(s.days[TODAY]), 15);
+  // Yesterday being full does not block today.
+  assert.equal(canAddChai(s, '2026-12-28'), true);
+});
+
+test('old data above the limit is capped to 15, history kept', () => {
+  const log = Array.from({ length: 37 }, () => ({ d: TODAY, t: 'cutting' }));
+  const s = normalizeState({
+    days: {
+      [TODAY]: { cutting: 37, adrak: 0, elaichi: 0, masala: 0 },
+      '2026-12-26': { cutting: 2, adrak: 1, elaichi: 0, masala: 0 },
+    },
+    log: [...log, { d: '2026-12-26', t: 'adrak' }],
+  });
+  assert.equal(dayTotal(s.days[TODAY]), 15, '37 test taps capped to 15');
+  assert.equal(dayTotal(s.days['2026-12-26']), 3, 'other days untouched');
+  assert.equal(s.log.length, 16, 'log trimmed to match capped counts');
+  const afterUndo = undoChai({ ...s, log: s.log.filter((e) => e.d === TODAY) });
+  assert.equal(dayTotal(afterUndo.days[TODAY]), 14, 'undo drops below the limit');
+});
+
+test('health estimates follow count, cup size and sugar', () => {
+  const regular = healthFor(4, { cupSize: 'regular', sugar: 'regular' });
+  assert.equal(regular.caffeineMg, 180);
+  assert.equal(regular.sugarGrams, 32);
+  assert.equal(regular.teaspoons, 8);
+  assert.equal(regular.calories, 4 * (75 + 32));
+  assert.equal(regular.zone.id, 'steady');
+
+  const smallNoSugar = healthFor(4, { cupSize: 'small', sugar: 'none' });
+  assert.equal(smallNoSugar.caffeineMg, 120);
+  assert.equal(smallNoSugar.sugarGrams, 0);
+  assert.ok(smallNoSugar.calories < regular.calories);
+
+  const largeLess = healthFor(2, { cupSize: 'large', sugar: 'less' });
+  assert.equal(largeLess.caffeineMg, 140);
+  assert.equal(largeLess.sugarGrams, 8);
+
+  const maxed = healthFor(15, { cupSize: 'regular', sugar: 'regular' });
+  assert.equal(maxed.caffeineMg, 675);
+  assert.equal(maxed.overCaffeineReference, true);
+  assert.equal(maxed.zone.id, 'over');
+
+  assert.equal(healthFor(0).zone, null);
+  assert.equal(healthFor(0).caffeineMg, 0);
+  assert.equal(healthZoneFor(1).id, 'light');
+  assert.equal(healthZoneFor(7).id, 'heavy');
+  assert.equal(healthFor(3, { cupSize: 'bucket', sugar: 'lots' }).caffeineMg, 135, 'bad options fall back');
+});
+
+test('settings are cleaned and clamped', () => {
+  const s = normalizeSettings({
+    name: '  Ritesh Kumar Mall Extra Long Name  ',
+    goal: 99,
+    price: -5,
+    sugar: 'lots',
+    cupSize: 'bucket',
+    music: 'rainy-tapri',
+    musicVolume: 250,
+    theme: 'blue',
+    type: 'coffee',
+  });
+  assert.equal(s.name.length, 24);
+  assert.equal(s.goal, 15);
+  assert.equal(s.price, 0);
+  assert.equal(s.sugar, 'regular');
+  assert.equal(s.cupSize, 'regular');
+  assert.equal(s.music, 'rainy-tapri');
+  assert.equal(s.musicVolume, 100);
+  assert.equal(s.theme, null);
+  assert.equal(s.type, 'adrak');
+  assert.deepEqual(normalizeSettings(null).goal, 4);
+  assert.equal(normalizeSettings({ goal: 0 }).goal, 1);
+});
+
+test('receipt carries the user name when set', () => {
+  let s = addChai(emptyState(), 'elaichi', TODAY);
+  const text = receiptText(s, 20, TODAY, 'Ritesh');
+  assert.match(text, /For: Ritesh/);
+  assert.match(text, /Cardamom x 1/);
+  assert.doesNotMatch(receiptText(s, 20, TODAY), /For:/);
 });
