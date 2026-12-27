@@ -511,13 +511,111 @@ input[type='range'] {
 }
 .lb-steam { animation: lb-steam 2.2s ease-in-out infinite; }
 
+/* ---- Counter (+1 Chai) section: screenshot wala kulhad, polished ---- */
+.counter-card {
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+  background:
+    radial-gradient(70% 55% at 88% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 62%),
+    radial-gradient(55% 45% at 0% 100%, color-mix(in srgb, var(--terracotta) 14%, transparent), transparent 60%),
+    radial-gradient(var(--grain) 1px, transparent 1.5px),
+    linear-gradient(180deg, color-mix(in srgb, var(--surface) 86%, var(--cream)), var(--surface));
+  background-size: auto, auto, 20px 20px, auto;
+  box-shadow: var(--shadow-lift);
+}
+.counter-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 5px;
+  background: linear-gradient(90deg, var(--terracotta-deep), var(--terracotta) 30%, var(--accent) 55%, var(--gold) 78%, var(--terracotta));
+}
+.counter-count {
+  background: linear-gradient(165deg, var(--terracotta) 8%, var(--accent-strong) 52%, var(--accent) 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 10px color-mix(in srgb, var(--terracotta) 35%, transparent));
+}
+.kulhad-stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  background:
+    radial-gradient(85% 70% at 50% 92%, color-mix(in srgb, var(--terracotta) 34%, transparent), transparent 64%),
+    radial-gradient(70% 55% at 50% 18%, color-mix(in srgb, var(--gold) 22%, transparent), transparent 68%),
+    radial-gradient(var(--grain) 1px, transparent 1.5px),
+    linear-gradient(180deg, var(--surface-2), color-mix(in srgb, var(--surface-2) 55%, var(--accent-soft)));
+  background-size: auto, auto, 18px 18px, auto;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 55%, transparent),
+    inset 0 -22px 30px -24px color-mix(in srgb, var(--terracotta-deep) 65%, transparent),
+    0 14px 30px -16px color-mix(in srgb, var(--terracotta) 55%, transparent);
+}
+@keyframes kulhad-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.kulhad-float { animation: kulhad-float 3.8s ease-in-out infinite; }
+.title-badge {
+  background:
+    radial-gradient(90% 140% at 0% 50%, color-mix(in srgb, var(--gold) 26%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 82%, var(--cream)), var(--accent-soft));
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 55%, transparent), 0 8px 20px -14px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.goal-track {
+  background: color-mix(in srgb, var(--surface-2) 80%, var(--accent-soft));
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  box-shadow: inset 0 2px 5px -2px rgba(90, 52, 16, 0.4);
+}
+.goal-fill {
+  background: linear-gradient(90deg, var(--terracotta), var(--accent) 55%, var(--gold));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 65%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.goal-fill-done {
+  background: linear-gradient(90deg, var(--green), color-mix(in srgb, var(--green) 62%, var(--gold)));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--green) 60%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.counter-card .chip[aria-pressed='true'] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 78%, var(--cream)), var(--accent-soft));
+  box-shadow: inset 0 0 0 1.5px var(--accent), 0 10px 20px -12px color-mix(in srgb, var(--accent) 85%, transparent);
+}
+.add-chai-btn {
+  position: relative;
+  overflow: hidden;
+  letter-spacing: 0.01em;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -3px 0 color-mix(in srgb, var(--terracotta-deep) 45%, transparent),
+    0 16px 32px -12px color-mix(in srgb, var(--accent) 85%, transparent);
+}
+.add-chai-btn::after {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 42%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  transform: translateX(-160%) skewX(-18deg);
+  animation: badge-shine 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+.remaining-pill {
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 72%, transparent);
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .count-pop, .toast, .receipt-card, .limit-note, .graph-bar, .live-dot,
   .lb-row, .lb-podium, .lb-crown, .lb-skeleton, .lb-steam,
   .flame-lit, .flame-risk, .flame-pop, .ember, .badge-shine::before,
   .celebrate-card, .medal-in, .confetti-piece, .tap-bounce,
-  .splash-drop, .score-float { animation: none; }
+  .splash-drop, .score-float, .kulhad-float, .add-chai-btn::after { animation: none; }
   .confetti-piece, .ember { display: none; }
   .reveal { opacity: 1; transform: none; }
   .reveal.in { transition: none; }

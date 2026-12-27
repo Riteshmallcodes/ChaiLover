@@ -629,29 +629,36 @@ export default function App() {
           <h2 className="section-title">One tap per cup</h2>
 
           <div className="mt-6 grid gap-4 lg:grid-cols-3">
-            <div className="card p-5 sm:p-6 lg:col-span-2">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-medium" style={{ color: 'var(--muted)' }}>
-                    Chai today · limit {DAILY_LIMIT} cups
+            <div className="card counter-card p-5 pt-6 sm:p-7 sm:pt-8 lg:col-span-2">
+              <div className="grid grid-cols-[1fr_auto] items-center gap-3 sm:gap-6">
+                <div className="min-w-0">
+                  <p className="eyebrow">Chai today · limit {DAILY_LIMIT} cups</p>
+                  <p className="mt-2 font-display text-7xl font-extrabold leading-none sm:text-8xl" aria-live="polite" aria-label={`${todayCount} of ${DAILY_LIMIT} chai today`}>
+                    <span key={todayCount} className="count-pop counter-count tabular">{todayCount}</span>
+                    <span className="tabular text-3xl font-bold sm:text-4xl" style={{ color: 'var(--muted)' }}> / {DAILY_LIMIT}</span>
                   </p>
-                  <p className="font-display text-7xl font-extrabold leading-none" aria-live="polite" aria-label={`${todayCount} of ${DAILY_LIMIT} chai today`}>
-                    <span key={todayCount} className="count-pop tabular">{todayCount}</span>
-                    <span className="tabular text-3xl font-bold" style={{ color: 'var(--muted)' }}> / {DAILY_LIMIT}</span>
-                  </p>
-                </div>
-                <div
-                  key={title.title}
-                  className="receipt-card w-full rounded-2xl border px-4 py-3 text-left sm:w-auto sm:text-right"
-                  style={{ borderColor: 'var(--border)', background: 'var(--accent-soft)' }}
-                >
-                  <p className="font-display text-lg font-bold" style={{ color: 'var(--accent-strong)' }}>
-                    {title.title}
-                  </p>
-                  <p className="max-w-[260px] text-xs leading-relaxed sm:ml-auto" style={{ color: 'var(--muted)' }}>
-                    {title.line}
+                  <p className="mt-3 max-w-[240px] text-sm italic leading-relaxed" style={{ color: 'var(--muted)' }}>
+                    Every cup fills today&apos;s kulhad a little more.
                   </p>
                 </div>
+                <div className="kulhad-stage px-3 pb-2 pt-1 sm:px-5">
+                  <CounterKulhad count={todayCount} limit={DAILY_LIMIT} />
+                  <p className="font-display -mt-1 pb-1 text-center text-sm font-bold italic" style={{ color: 'var(--accent-strong)' }}>
+                    Today&apos;s kulhad
+                  </p>
+                </div>
+              </div>
+
+              <div
+                key={title.title}
+                className="receipt-card title-badge mt-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-1 rounded-2xl border px-4 py-3"
+              >
+                <p className="font-display text-lg font-bold" style={{ color: 'var(--accent-strong)' }}>
+                  {title.title}
+                </p>
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+                  {title.line}
+                </p>
               </div>
 
               {/* Goal progress */}
@@ -665,8 +672,7 @@ export default function App() {
                   </span>
                 </div>
                 <div
-                  className="mt-2 h-2.5 overflow-hidden rounded-full"
-                  style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}
+                  className="goal-track mt-2 h-3 overflow-hidden rounded-full"
                   role="progressbar"
                   aria-valuenow={Math.min(todayCount, settings.goal)}
                   aria-valuemin={0}
@@ -674,11 +680,8 @@ export default function App() {
                   aria-label="Progress to your daily chai goal"
                 >
                   <div
-                    className="bar-fill h-full rounded-full"
-                    style={{
-                      width: `${Math.min(100, (todayCount / settings.goal) * 100)}%`,
-                      background: goalReached ? 'var(--green)' : 'var(--accent)',
-                    }}
+                    className={`bar-fill h-full rounded-full ${goalReached ? 'goal-fill-done' : 'goal-fill'}`}
+                    style={{ width: `${Math.min(100, (todayCount / settings.goal) * 100)}%` }}
                   />
                 </div>
               </div>
@@ -713,8 +716,9 @@ export default function App() {
                   type="button"
                   onClick={handleAdd}
                   disabled={atLimit}
-                  className="btn-primary min-h-[60px] flex-1 px-8 font-display text-xl sm:flex-none sm:px-12"
+                  className="btn-primary add-chai-btn flex min-h-[64px] flex-1 items-center justify-center gap-3 px-8 font-display text-[22px] sm:flex-none sm:px-12"
                 >
+                  <MiniKulhadIcon />
                   {atLimit ? 'Limit complete' : '+1 Chai'}
                 </button>
                 <button
@@ -725,7 +729,7 @@ export default function App() {
                 >
                   Undo
                 </button>
-                <p className="text-sm" style={{ color: 'var(--muted)' }} aria-live="polite">
+                <p className="remaining-pill text-sm font-medium" style={{ color: 'var(--muted)' }} aria-live="polite">
                   {atLimit
                     ? 'No more chai today.'
                     : `${remaining} cup${remaining === 1 ? '' : 's'} left within today's limit.`}
@@ -1675,6 +1679,86 @@ function PodiumSpot({ row }) {
         {row.rank}
       </div>
     </div>
+  );
+}
+
+// Screenshot wala kulhad (Kulhad Tap Game jaisa): paki mitti ka tapered
+// kulhad, upar malai-cream kinari, andar amber chai. Counter me chai ka
+// level aaj ke count ke saath upar chadhta hai.
+function CounterKulhad({ count, limit }) {
+  const fill = limit > 0 ? Math.min(1, count / limit) : 0;
+  const surfaceY = 124 - fill * 46;
+  return (
+    <svg
+      className="kulhad-float h-auto w-[132px] sm:w-[172px]"
+      viewBox="0 0 190 190"
+      role="img"
+      aria-label={`Today's kulhad, ${count} of ${limit} cups counted`}
+    >
+      <defs>
+        <linearGradient id="counter-clay" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#cf7434" />
+          <stop offset="55%" stopColor="#a44a1e" />
+          <stop offset="100%" stopColor="#7c3315" />
+        </linearGradient>
+        <linearGradient id="counter-chai" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#f0b04a" />
+          <stop offset="45%" stopColor="#e8a33d" />
+          <stop offset="100%" stopColor="#9c5c07" />
+        </linearGradient>
+        <linearGradient id="counter-shade" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#3d1c05" stopOpacity="0.42" />
+          <stop offset="22%" stopColor="#3d1c05" stopOpacity="0" />
+          <stop offset="52%" stopColor="#fff3d6" stopOpacity="0.16" />
+          <stop offset="80%" stopColor="#3d1c05" stopOpacity="0" />
+          <stop offset="100%" stopColor="#3d1c05" stopOpacity="0.46" />
+        </linearGradient>
+        <radialGradient id="counter-surface" cx="0.42" cy="0.4" r="0.85">
+          <stop offset="0%" stopColor="#f6c66b" />
+          <stop offset="55%" stopColor="#e8a33d" />
+          <stop offset="100%" stopColor="#a8640a" />
+        </radialGradient>
+        <clipPath id="counter-clip">
+          <path d="M38 62h114l-11 88a16 16 0 0 1-16 13H65a16 16 0 0 1-16-13Z" />
+        </clipPath>
+      </defs>
+      <ellipse cx="95" cy="172" rx="54" ry="9" fill="rgba(60,32,8,0.30)" />
+      <path className="lb-steam" d="M74 44c0-7 5-8 5-15" fill="none" stroke="var(--muted)" strokeWidth="4" strokeLinecap="round" opacity="0.75" />
+      <path className="lb-steam" style={{ animationDelay: '0.6s' }} d="M96 44c0-7 5-8 5-15" fill="none" stroke="var(--muted)" strokeWidth="4" strokeLinecap="round" opacity="0.75" />
+      <path className="lb-steam" style={{ animationDelay: '1.1s' }} d="M117 44c0-7 5-8 5-15" fill="none" stroke="var(--muted)" strokeWidth="4" strokeLinecap="round" opacity="0.75" />
+      <path d="M38 62h114l-11 88a16 16 0 0 1-16 13H65a16 16 0 0 1-16-13Z" fill="url(#counter-clay)" />
+      <g clipPath="url(#counter-clip)">
+        <rect
+          x="30"
+          y={surfaceY}
+          width="130"
+          height="120"
+          fill="url(#counter-chai)"
+          opacity="0.94"
+          style={{ transition: 'y 0.7s cubic-bezier(0.22, 1, 0.36, 1)' }}
+        />
+        <path d="M34 96c18 8 40 11 61 11s43-3 61-11" fill="none" stroke="#fff3d6" strokeWidth="4" strokeLinecap="round" opacity="0.4" />
+        <path d="M42 126c16 7 34 10 53 10s37-3 53-10" fill="none" stroke="#5d2c0c" strokeWidth="4" strokeLinecap="round" opacity="0.35" />
+        <rect x="30" y="52" width="130" height="16" fill="#000" opacity="0.16" />
+        <rect x="30" y="52" width="130" height="118" fill="url(#counter-shade)" />
+        <path d="M54 76c-2 26 0 52 4 74" fill="none" stroke="#fff3d6" strokeWidth="5" strokeLinecap="round" opacity="0.28" />
+      </g>
+      <ellipse cx="95" cy="62" rx="57" ry="10" fill="#f3d9ae" stroke="#93420f" strokeWidth="4" />
+      <ellipse cx="95" cy="62" rx="46" ry="7" fill="url(#counter-surface)" />
+      <ellipse cx="78" cy="60" rx="16" ry="3" fill="#fff3d6" opacity="0.65" />
+      <path d="M84 63c7 2.4 15 2.4 22 0" fill="none" stroke="#fff3d6" strokeWidth="2" strokeLinecap="round" opacity="0.5" />
+    </svg>
+  );
+}
+
+function MiniKulhadIcon() {
+  return (
+    <svg width="26" height="24" viewBox="0 0 190 190" aria-hidden="true" className="shrink-0">
+      <path d="M38 62h114l-11 88a16 16 0 0 1-16 13H65a16 16 0 0 1-16-13Z" fill="#a44a1e" />
+      <path d="M43 104h104l-6 46a16 16 0 0 1-16 13H65a16 16 0 0 1-16-13Z" fill="#e8a33d" opacity="0.95" />
+      <ellipse cx="95" cy="62" rx="57" ry="12" fill="#f3d9ae" stroke="#93420f" strokeWidth="7" />
+      <ellipse cx="95" cy="62" rx="44" ry="8" fill="#e8a33d" />
+    </svg>
   );
 }
 
