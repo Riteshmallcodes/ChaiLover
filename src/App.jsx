@@ -29,7 +29,7 @@ import {
   totals,
   undoChai,
 } from './lib/chaiStore.js';
-import { playClink, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
+import { loadPourSong, playClink, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
 import { downloadReceiptImage, shareReceiptImage } from './lib/receiptImage.js';
 
 const DATA_KEY = 'chai-lover:data:v1';
@@ -126,7 +126,10 @@ export default function App() {
 
   // Warm up the pour animation chunk while the page is idle.
   useEffect(() => {
-    const load = () => { import('./components/ChaiPourAnimation.jsx').catch(() => {}); };
+    const load = () => {
+      import('./components/ChaiPourAnimation.jsx').catch(() => {});
+      loadPourSong();
+    };
     if ('requestIdleCallback' in window) {
       const id = window.requestIdleCallback(load, { timeout: 4000 });
       return () => window.cancelIdleCallback?.(id);
@@ -240,7 +243,7 @@ export default function App() {
   };
 
   // Hero shortcut so the music is easy to find without scrolling to
-  // Customize. If no scene is chosen yet, start with Lo-fi Evening and
+  // Customize. If no scene is chosen yet, start with the tapri song and
   // save that choice so Customize shows the same thing.
   const handleHeroMusicToggle = () => {
     if (musicPlaying) {
@@ -248,7 +251,7 @@ export default function App() {
       setMusicPlaying(false);
       return;
     }
-    const id = settings.music === 'silent' ? 'lofi-evening' : settings.music;
+    const id = settings.music === 'silent' ? 'meri-chai-ki-tapri' : settings.music;
     if (id !== settings.music) setSetting({ music: id });
     setMusicPlaying(startMusic(id, settings.musicVolume));
   };
@@ -743,7 +746,7 @@ export default function App() {
             <div>
               <label htmlFor="chai-music" className="text-sm font-semibold">Background music</label>
               <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>
-                Gentle stall ambience, made in your browser. It only plays when you ask.
+                Meri Chai Ki Tapri Pe on loop, or gentle stall ambience. It only plays when you ask.
               </p>
               <div className="mt-2 flex gap-2">
                 <select
