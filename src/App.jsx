@@ -632,7 +632,7 @@ export default function App() {
             <div className="card counter-card p-5 pt-6 sm:p-7 sm:pt-8 lg:col-span-2">
               <div className="grid grid-cols-[1fr_auto] items-center gap-3 sm:gap-6">
                 <div className="min-w-0">
-                  <p className="eyebrow">Chai today · limit {DAILY_LIMIT} cups</p>
+                  <p className="eyebrow">Chai today</p>
                   <p className="mt-2 font-display text-7xl font-extrabold leading-none sm:text-8xl" aria-live="polite" aria-label={`${todayCount} of ${DAILY_LIMIT} chai today`}>
                     <span key={todayCount} className="count-pop counter-count tabular">{todayCount}</span>
                     <span className="tabular text-3xl font-bold sm:text-4xl" style={{ color: 'var(--muted)' }}> / {DAILY_LIMIT}</span>
