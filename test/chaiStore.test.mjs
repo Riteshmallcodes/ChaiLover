@@ -298,3 +298,159 @@ test('global board me same naam wale do log alag rows rahte hain', () => {
   assert.equal(rows.length, 2);
   assert.equal(rows[0].id, 'b');
 });
+
+// ---- Streak flame, freeze, badges, tap game ----
+import {
+  BADGES,
+  buildTapUrl,
+  currentStreak,
+  decodeChallenge,
+  emptyGameMeta,
+  encodeChallenge,
+  freezeAvailable,
+  longestStreak,
+  milestoneToCelebrate,
+  newlyEarnedBadges,
+  normalizeGameMeta,
+  parseTapHash,
+  reconcileFreeze,
+  recordBadges,
+  streakInfo,
+  weekStartKey,
+} from '../src/lib/game.js';
+
+function stateWithDays(keys, type = 'adrak') {
+  let s = emptyState();
+  for (const key of keys) s = addChai(s, type, key);
+  return s;
+}
+
+test('freeze: ek din choot jaye to streak bachti hai, hafte me sirf ek baar', () => {
+  // 2026-12-28 is a Monday. Chai Mon+Tue, Wed missed, Thu back.
+  const s = stateWithDays(['2026-12-28', '2026-12-29', '2026-12-31']);
+  const meta = emptyGameMeta();
+  const { meta: frozen, frozeDay } = reconcileFreeze(s, meta, '2026-12-31');
+  assert.equal(frozeDay, '2026-12-30');
+  assert.equal(currentStreak(s, frozen, '2026-12-31'), 4, 'frozen din run me gina jata hai');
+  assert.equal(freezeAvailable(frozen, '2026-12-31'), false, 'is hafte ka freeze khatam');
+  assert.equal(freezeAvailable(frozen, '2027-01-04'), true, 'naya hafta, naya freeze');
+  assert.equal(weekStartKey('2026-12-31'), '2026-12-28');
+  // Doosra gap usi hafte me nahi bachta.
+  const s2 = stateWithDays(['2026-12-28', '2026-12-30']);
+  const again = reconcileFreeze(s2, frozen, '2026-12-31');
+  assert.equal(again.frozeDay, null, 'ek hafte me doosra freeze nahi');
+});
+
+test('freeze purani history ko nahi chhedta, do din ka gap nahi bachta', () => {
+  const old = stateWithDays(['2026-12-20', '2026-12-22']);
+  assert.equal(reconcileFreeze(old, emptyGameMeta(), TODAY).frozeDay, null);
+  const twoGap = stateWithDays(['2026-12-24', '2026-12-27']);
+  assert.equal(reconcileFreeze(twoGap, emptyGameMeta(), '2026-12-27').frozeDay, null,
+    'do din choote to streak gayi');
+  const noRun = stateWithDays(['2026-12-27']);
+  assert.equal(reconcileFreeze(noRun, emptyGameMeta(), '2026-12-28').frozeDay, null,
+    'run hi nahi tha to freeze barbaad nahi hota');
+});
+
+test('streakInfo: lit, at-risk, frozen, zero aur best yaad rehta hai', () => {
+  const s = stateWithDays(['2026-12-25', '2026-12-26', '2026-12-27']);
+  const meta = emptyGameMeta();
+  const lit = streakInfo(s, meta, TODAY, new Date(2026, 11, 27, 10, 0));
+  assert.equal(lit.status, 'lit');
+  assert.equal(lit.current, 3);
+  assert.equal(lit.nextMilestone, 7);
+
+  const tomorrowEvening = streakInfo(s, meta, '2026-12-28', new Date(2026, 11, 28, 20, 30));
+  assert.equal(tomorrowEvening.status, 'at-risk');
+  assert.equal(tomorrowEvening.hoursLeft, 4);
+  assert.equal(tomorrowEvening.current, 3, 'aaj khaali hai par streak abhi zinda hai');
+
+  const frozenMeta = { ...emptyGameMeta(), frozenDays: ['2026-12-27'] };
+  const frozen = streakInfo(stateWithDays(['2026-12-26']), frozenMeta, '2026-12-28', new Date(2026, 11, 28, 9, 0));
+  assert.equal(frozen.status, 'frozen');
+  assert.equal(frozen.frozeYesterday, true);
+
+  assert.equal(streakInfo(emptyState(), meta, TODAY).status, 'zero');
+  assert.equal(longestStreak(s, meta), 3);
+  const broken = stateWithDays(['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', TODAY]);
+  assert.equal(streakInfo(broken, meta, TODAY).best, 4, 'tooti streak best me yaad rehti hai');
+  assert.equal(streakInfo(broken, { ...meta, bestStreak: 30 }, TODAY).best, 30);
+});
+
+test('milestone sirf ek baar celebrate hota hai, har run ke liye', () => {
+  const s = stateWithDays(['2026-12-25', '2026-12-26', TODAY]);
+  const meta = emptyGameMeta();
+  const hit = milestoneToCelebrate(s, meta, TODAY);
+  assert.equal(hit.milestone, 3);
+  const celebrated = { ...meta, milestones: { [hit.key]: true } };
+  assert.equal(milestoneToCelebrate(s, celebrated, TODAY), null);
+  const four = stateWithDays(['2026-12-24', '2026-12-25', '2026-12-26', TODAY]);
+  assert.equal(milestoneToCelebrate(four, meta, TODAY), null, '4 milestone nahi hai');
+});
+
+test('badges: shartein sahi jagah khulti hain', () => {
+  assert.equal(BADGES.length, 14);
+  const fresh = newlyEarnedBadges(emptyState(), emptyGameMeta(), TODAY);
+  assert.deepEqual(fresh, []);
+
+  let s = addChai(emptyState(), 'adrak', TODAY);
+  assert.deepEqual(newlyEarnedBadges(s, emptyGameMeta(), TODAY), ['pehli-chai']);
+
+  // 7 din streak + ek din 5 cup + subah flag.
+  s = stateWithDays(['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26']);
+  for (let i = 0; i < 5; i += 1) s = addChai(s, 'masala', TODAY);
+  const meta = { ...emptyGameMeta(), earlyBird: true };
+  const earned = newlyEarnedBadges(s, meta, TODAY);
+  for (const id of ['pehli-chai', 'streak-3', 'streak-7', 'din-5', 'subah-ki-chai']) {
+    assert.ok(earned.includes(id), `${id} milna chahiye`);
+  }
+  assert.ok(!earned.includes('streak-15'));
+  assert.ok(!earned.includes('din-10'));
+  assert.ok(!earned.includes('raat-ki-chai'));
+
+  // Record karne ke baad dobara naya nahi dikhta.
+  const recorded = recordBadges(meta, earned, TODAY);
+  assert.deepEqual(newlyEarnedBadges(s, recorded, TODAY), []);
+  assert.equal(recorded.badges['streak-7'], TODAY);
+
+  // Type shaukeen + total club.
+  let big = emptyState();
+  for (let d = 1; d <= 10; d += 1) {
+    const key = `2026-12-${String(d).padStart(2, '0')}`;
+    for (let i = 0; i < 10; i += 1) big = addChai(big, 'adrak', key);
+  }
+  const bigEarned = newlyEarnedBadges(big, emptyGameMeta(), TODAY);
+  for (const id of ['adrak-25', 'total-50', 'total-100', 'din-10']) {
+    assert.ok(bigEarned.includes(id), `${id} milna chahiye`);
+  }
+});
+
+test('game meta corrupt data se bhi safe rehta hai', () => {
+  assert.deepEqual(normalizeGameMeta(null), emptyGameMeta());
+  const meta = normalizeGameMeta({
+    frozenDays: ['2026-12-26', 'junk', '2026-12-26'],
+    bestStreak: -4,
+    badges: { 'pehli-chai': TODAY, 'fake-badge': TODAY, 'streak-7': 'kal' },
+    milestones: { '7:2026-12-21': true, junk: true },
+    earlyBird: 1,
+    tapBest: 9999,
+  });
+  assert.deepEqual(meta.frozenDays, ['2026-12-26']);
+  assert.equal(meta.bestStreak, 0);
+  assert.deepEqual(meta.badges, { 'pehli-chai': TODAY });
+  assert.deepEqual(Object.keys(meta.milestones), ['7:2026-12-21']);
+  assert.equal(meta.earlyBird, true);
+  assert.equal(meta.tapBest, 400);
+});
+
+test('tap challenge link round-trip, Hindi naam aur clamp ke saath', () => {
+  const url = buildTapUrl('https://example.github.io/ChaiLover/#old', { name: 'पवन', score: 86 });
+  assert.match(url, /^https:\/\/example\.github\.io\/ChaiLover\/#tap=/);
+  assert.deepEqual(parseTapHash(new URL(url).hash), { name: 'पवन', score: 86 });
+  assert.deepEqual(decodeChallenge(encodeChallenge({ name: 'Rahul', score: 9999 })),
+    { name: 'Rahul', score: 400 }, 'score clamp hota hai');
+  assert.equal(parseTapHash('#score=abc'), null, 'score link tap challenge nahi hai');
+  assert.equal(decodeChallenge('garbage!!'), null);
+  assert.equal(encodeChallenge({ name: '', score: 10 }), '');
+  assert.equal(encodeChallenge({ name: 'X', score: 0 }), '');
+});

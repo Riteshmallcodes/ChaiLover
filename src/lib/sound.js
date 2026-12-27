@@ -55,6 +55,27 @@ export function playWhistle(muted) {
   tone({ freq: 2100, endFreq: 1900, duration: 0.3, gain: 0.02, start: 0.42 });
 }
 
+/**
+ * Tap-game kulhad tap: a soft clay thock whose pitch climbs a little as
+ * the combo grows, so fast tapping sounds like it is going somewhere.
+ */
+export function playTap(muted, combo = 0) {
+  if (muted) return;
+  const step = Math.min(24, Math.max(0, combo));
+  const freq = 620 * Math.pow(2, step / 24);
+  tone({ freq, endFreq: freq * 0.72, type: 'triangle', duration: 0.09, gain: 0.055 });
+  tone({ freq: freq * 2.4, duration: 0.05, gain: 0.018, start: 0.005 });
+}
+
+/** Badge / milestone celebration: a gentle rising arpeggio with a clink. */
+export function playCelebrate(muted) {
+  if (muted) return;
+  [784, 988, 1175, 1568].forEach((freq, i) => {
+    tone({ freq, type: 'triangle', duration: 0.32, gain: 0.05, start: i * 0.09 });
+  });
+  tone({ freq: 2093, duration: 0.25, gain: 0.035, start: 0.38 });
+}
+
 /** Full "+1 chai" moment: clink, coin, then a happy whistle. */
 export function playChaiAdded(muted) {
   if (muted) return;

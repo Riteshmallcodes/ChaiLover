@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TapriCanvas from './components/TapriCanvas.jsx';
+import { BadgeShelf, Celebration, StreakCard, TapGame } from './components/GameSections.jsx';
 
 // Lazy so the photorealistic kettle/kulhad cutouts stay off the first paint;
 // preloaded when the page is idle so the first tap plays instantly.
@@ -24,7 +25,6 @@ import {
   randomLine,
   remainingToday,
   resetState,
-  streak,
   titleFor,
   totals,
   undoChai,
@@ -40,12 +40,25 @@ import {
 } from './lib/leaderboard.js';
 import { isGlobalLeaderboardConfigured } from './lib/leaderboardConfig.js';
 import { fetchGlobalBoard, getPlayerId, pushGlobalScore } from './lib/globalLeaderboard.js';
-import { loadPourSong, playClink, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
+import {
+  BADGES,
+  buildTapUrl,
+  emptyGameMeta,
+  milestoneToCelebrate,
+  newlyEarnedBadges,
+  normalizeGameMeta,
+  parseTapHash,
+  reconcileFreeze,
+  recordBadges,
+  streakInfo,
+} from './lib/game.js';
+import { loadPourSong, playCelebrate, playClink, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
 import { downloadReceiptImage, shareReceiptImage } from './lib/receiptImage.js';
 
 const DATA_KEY = 'chai-lover:data:v1';
 const SETTINGS_KEY = 'chai-lover:settings:v1';
 const BOARD_KEY = 'chai-lover:leaderboard:v1';
+const GAME_KEY = 'chai-lover:game:v1';
 const GITHUB_URL = 'https://github.com/Riteshmallcodes/ChaiLover';
 
 function loadJson(key, fallback) {
@@ -81,6 +94,13 @@ export default function App() {
   const [globalLoading, setGlobalLoading] = useState(() => isGlobalLeaderboardConfigured());
   const [playerId] = useState(() => getPlayerId());
   const [today, setToday] = useState(() => dateKey());
+  const [now, setNow] = useState(() => new Date());
+  // Streak freeze, badges, tap best — game meta, history ke saath rehta hai.
+  const [meta, setMeta] = useState(() => normalizeGameMeta(loadJson(GAME_KEY, null)));
+  const [challenge, setChallenge] = useState(null);
+  const [celebrationQueue, setCelebrationQueue] = useState([]);
+  const [flamePopKey, setFlamePopKey] = useState(0);
+  const badgeInitRef = useRef(false);
   const [burstKey, setBurstKey] = useState(0);
   const [pouring, setPouring] = useState(false);
   const [toast, setToast] = useState('');
@@ -101,10 +121,14 @@ export default function App() {
   useEffect(() => saveJson(DATA_KEY, state), [state]);
   useEffect(() => saveJson(SETTINGS_KEY, settings), [settings]);
   useEffect(() => saveJson(BOARD_KEY, board), [board]);
+  useEffect(() => saveJson(GAME_KEY, meta), [meta]);
 
   // A new day should start a fresh count without a reload.
   useEffect(() => {
-    const check = () => setToday((prev) => (prev === dateKey() ? prev : dateKey()));
+    const check = () => {
+      setToday((prev) => (prev === dateKey() ? prev : dateKey()));
+      setNow(new Date());
+    };
     const id = window.setInterval(check, 30000);
     window.addEventListener('focus', check);
     return () => {
@@ -183,16 +207,29 @@ export default function App() {
         document.getElementById('leaderboard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 350);
     };
+    const receiveChallenge = () => {
+      const incoming = parseTapHash(window.location.hash);
+      if (!incoming) return;
+      setChallenge(incoming);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      showToast(`${incoming.name} ka tap challenge aaya hai — ${incoming.score} tap todne hain.`);
+      window.setTimeout(() => {
+        document.getElementById('tap-game')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 350);
+    };
     receiveScore();
-    window.addEventListener('hashchange', receiveScore);
-    return () => window.removeEventListener('hashchange', receiveScore);
+    receiveChallenge();
+    const onHash = () => { receiveScore(); receiveChallenge(); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
   }, [showToast]);
 
   const day = state.days[today] || emptyDay();
   const todayCount = dayTotal(day);
   const stats = useMemo(() => totals(state, today), [state, today]);
   const week = useMemo(() => lastSevenDays(state, today), [state, today]);
-  const streakDays = useMemo(() => streak(state, today), [state, today]);
+  const streak = useMemo(() => streakInfo(state, meta, today, now), [state, meta, today, now]);
+  const streakDays = streak.current;
   const title = titleFor(todayCount);
   const health = useMemo(
     () => healthFor(todayCount, { cupSize: settings.cupSize, sugar: settings.sugar }),
@@ -261,13 +298,69 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [playerId, myName, todayCount, streakDays, stats.all, today, refreshGlobalBoard]);
 
+  // Kal choot gaya ho aur is hafte ka freeze bacha ho to streak auto-bach
+  // jati hai; best streak kabhi chhota nahi hota.
+  useEffect(() => {
+    const { meta: next, frozeDay } = reconcileFreeze(state, meta, today);
+    const best = Math.max(next.bestStreak, streakInfo(state, next, today).best);
+    if (frozeDay || best !== meta.bestStreak) {
+      setMeta({ ...next, bestStreak: best });
+      if (frozeDay) {
+        showToast('Kal chai choot gayi thi, lekin freeze ne tumhari streak bacha li.');
+      }
+    }
+  }, [state, meta, today, showToast]);
+
+  // Naye badges: pehli baar purani history ke badges chup-chaap record ho
+  // jate hain (10 popup ek saath nahi); uske baad jo badge mile, uska
+  // celebration pour animation khatam hone ke baad aata hai.
+  useEffect(() => {
+    const fresh = newlyEarnedBadges(state, meta, today);
+    if (!badgeInitRef.current) {
+      badgeInitRef.current = true;
+      if (fresh.length) setMeta((prev) => recordBadges(prev, fresh, today));
+      return;
+    }
+    if (!fresh.length || pouring || celebrationQueue.length > 0) return;
+    const id = fresh[0];
+    setMeta((prev) => recordBadges(prev, [id], today));
+    setCelebrationQueue((prev) => [...prev, { kind: 'badge', badgeId: id }]);
+  }, [state, meta, today, pouring, celebrationQueue.length]);
+
+  const currentCelebration = !pouring && celebrationQueue.length ? celebrationQueue[0] : null;
+  useEffect(() => {
+    if (currentCelebration) playCelebrate(settings.muted);
+    // Sirf jab naya celebration saamne aaye, tabhi awaaz.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentCelebration]);
+
   const setSetting = (patch) => setSettings((prev) => normalizeSettings({ ...prev, ...patch }));
 
   const handleAdd = () => {
     // While the ten-second pour is playing, touches do nothing at all.
     if (atLimit || pouring) return;
-    setState((prev) => addChai(prev, settings.type, dateKey()));
-    setToday(dateKey());
+    const key = dateKey();
+    const nextState = addChai(state, settings.type, key);
+    const firstToday = todayCount === 0;
+    setState(nextState);
+    setToday(key);
+    setNow(new Date());
+    if (firstToday) setFlamePopKey((k) => k + 1);
+    // Subah/raat ki chai ke badge flags + streak milestone celebration.
+    const hour = new Date().getHours();
+    setMeta((prev) => {
+      let next = prev;
+      if (hour >= 4 && hour < 8 && !next.earlyBird) next = { ...next, earlyBird: true };
+      if ((hour >= 22 || hour < 4) && !next.nightOwl) next = { ...next, nightOwl: true };
+      if (firstToday) {
+        const hit = milestoneToCelebrate(nextState, next, key);
+        if (hit) {
+          next = { ...next, milestones: { ...next.milestones, [hit.key]: true } };
+          setCelebrationQueue((q) => [...q, { kind: 'milestone', milestone: hit.milestone }]);
+        }
+      }
+      return next;
+    });
     setBurstKey((k) => k + 1);
     setPouring(true);
     if (todayCount + 1 === DAILY_LIMIT) {
@@ -285,6 +378,9 @@ export default function App() {
 
   const handleReset = () => {
     setState(resetState());
+    setMeta(emptyGameMeta());
+    setCelebrationQueue([]);
+    setChallenge(null);
     setConfirmReset(false);
     showToast('All chai history cleared. Fresh kettle, fresh start.');
   };
@@ -371,6 +467,59 @@ export default function App() {
     }
   };
 
+  const shareText = async (title, text, url) => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, text, url });
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url ? `${text} ${url}` : text);
+      showToast('Link copy ho gaya — dost ko bhej do.');
+    } catch {
+      showToast('Share nahi hua is browser me.');
+    }
+  };
+
+  const siteUrl = (hash) => `${window.location.href.split('#')[0]}${hash}`;
+
+  const handleShareBadge = (badge) =>
+    shareText(
+      'Chai Lover Badge',
+      `Mujhe Chai Lover par "${badge.name}" badge mila hai. ${badge.shart} — tum bhi apni badge shelf bharo:`,
+      siteUrl('#badges'),
+    );
+
+  const handleShareCelebration = (item) => {
+    if (item.kind === 'badge') {
+      const badge = item.badge;
+      if (badge) handleShareBadge(badge);
+    } else {
+      shareText(
+        'Chai Streak',
+        `Meri chai streak ${item.milestone} din ki ho gayi hai. Flame jal rahi hai — tumhari kitni hai?`,
+        siteUrl('#counter'),
+      );
+    }
+    setCelebrationQueue((q) => q.slice(1));
+  };
+
+  const handleShareChallenge = (score) => {
+    const name = settings.name || 'Chai Lover';
+    shareText(
+      'Kulhad Tap Challenge',
+      `Maine 10 second me kulhad par ${score} tap kiye. Mera score tod sakte ho? Challenge accept karo:`,
+      buildTapUrl(window.location.href, { name, score }),
+    );
+  };
+
+  const handleTapFinish = (score) => {
+    setMeta((prev) => (score > prev.tapBest ? { ...prev, tapBest: score } : prev));
+  };
+
   const handleMusicChoice = (id) => {
     setSetting({ music: id });
     if (id === 'silent') {
@@ -440,9 +589,9 @@ export default function App() {
             </a>
             <p className="tabular mt-6 text-sm" style={{ color: 'var(--muted)' }}>
               Today <strong style={{ color: 'var(--text)' }}>{stats.today}</strong>
-              {'  ·  '}Streak <strong style={{ color: 'var(--text)' }}>{streakDays} day{streakDays === 1 ? '' : 's'}</strong>
               {'  ·  '}All time <strong style={{ color: 'var(--text)' }}>{stats.all}</strong>
             </p>
+            <StreakCard info={streak} popKey={flamePopKey} />
           </div>
 
           <div className="card overflow-hidden">
@@ -473,7 +622,7 @@ export default function App() {
         {/* Counter + receipt */}
         <section id="counter" className="reveal scroll-mt-24 pt-14 sm:pt-16">
           <p className="eyebrow">Today&apos;s counter</p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">One tap per cup</h2>
+          <h2 className="section-title">One tap per cup</h2>
 
           <div className="mt-6 grid gap-4 lg:grid-cols-3">
             <div className="card p-5 sm:p-6 lg:col-span-2">
@@ -689,9 +838,7 @@ export default function App() {
             wala share-link board. Dono me sirf asli entries. */}
         <section id="leaderboard" className="reveal scroll-mt-24 pt-14 sm:pt-16">
           <p className="eyebrow">Doston ka muqabla</p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">
-            Chai Leaderboard
-          </h2>
+          <h2 className="section-title">Chai Leaderboard</h2>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
             {globalLive
               ? 'Ye asli global leaderboard hai — jo bhi chai count karta hai, uska score yahan sabko dikhta hai. Naam likho, chai piyo, upar chadho.'
@@ -878,10 +1025,42 @@ export default function App() {
           </div>
         </section>
 
+        {/* Badges — mitti ke medal, shelf me sajte hain */}
+        <section id="badges" className="reveal scroll-mt-24 pt-14 sm:pt-16">
+          <p className="eyebrow">Kamayi hui pehchan</p>
+          <h2 className="section-title">Chai Badges</h2>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
+            Har badge ek kahani hai — streak ki aag, adrak ka shauk, subah ki
+            pehli chai. Jo badge milega wo chamak ke saath aayega aur yahan
+            shelf me saj jayega. Band badge par uski shart likhi hai.
+          </p>
+          <BadgeShelf earnedDates={meta.badges} onShareBadge={handleShareBadge} />
+        </section>
+
+        {/* Tap game — 10 second kulhad challenge */}
+        <section id="tap-game" className="reveal scroll-mt-24 pt-14 sm:pt-16">
+          <p className="eyebrow">Doston ko challenge</p>
+          <h2 className="section-title">Kulhad Tap Game</h2>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
+            Dus second me kulhad par jitne tap, utna score. Apna score dost ko
+            challenge link me bhejo — dost link kholega to use tumhara score
+            todna hoga.
+          </p>
+          <div className="mt-6">
+            <TapGame
+              best={meta.tapBest}
+              muted={settings.muted}
+              challenge={challenge}
+              onFinish={handleTapFinish}
+              onShareChallenge={handleShareChallenge}
+            />
+          </div>
+        </section>
+
         {/* Health */}
         <section id="health" className="reveal scroll-mt-24 pt-14 sm:pt-16">
           <p className="eyebrow">Chai and your body</p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">
+          <h2 className="section-title">
             What {todayCount === 0 ? 'your chai' : `${todayCount} cup${todayCount === 1 ? '' : 's'}`} means today
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
@@ -998,7 +1177,7 @@ export default function App() {
         {/* Customize */}
         <section id="customize" className="reveal scroll-mt-24 pt-14 sm:pt-16">
           <p className="eyebrow">Make it yours</p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">Customize</h2>
+          <h2 className="section-title">Customize</h2>
 
           <div className="card mt-6 grid gap-x-8 gap-y-6 p-5 sm:p-6 lg:grid-cols-2 [&>*]:min-w-0">
             <div>
@@ -1188,7 +1367,7 @@ export default function App() {
         {/* FAQ */}
         <section className="reveal pt-14 sm:pt-16">
           <p className="eyebrow">Questions</p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">Good to know</h2>
+          <h2 className="section-title">Good to know</h2>
           <div className="card mt-6 divide-y" style={{ borderColor: 'var(--border)' }}>
             <Faq
               q="Why is there a 15-cup limit?"
@@ -1205,6 +1384,14 @@ export default function App() {
             <Faq
               q="Leaderboard kaise kaam karta hai?"
               a="Naam likho aur Share my score se link dost ko bhejo. Dost link kholega to tumhara score uske leaderboard me jud jayega, aur wo apna score wapas bhejega to uska tumhare yahan. Ranking aaj ki chai par hoti hai; purane din ka score grey dikhta hai taaki kal ki chai aaj ki na lage. Board me sirf asli dost hote hain — koi fake naam nahi."
+            />
+            <Faq
+              q="Streak flame aur freeze kaise kaam karta hai?"
+              a="Roz kam se kam ek chai count karne se flame jalti rehti hai aur din badhta hai. Shaam ke baad chai na hui ho to flame bujhti hui dikhegi aur ghante bache hain ye bhi. Hafte me ek freeze milta hai: ek din choot jaye to freeze khud lag kar streak bacha deta hai, aur naya freeze agle hafte (somvaar se) milta hai. 3, 7, 15, 30 aur 100 din par khaas celebration hota hai, aur best streak hamesha yaad rehti hai."
+            />
+            <Faq
+              q="Badges aur tap game kya hai?"
+              a="Badges tumhari chai ki kamayi hai — streak, ek din ke cup, adrak-masala ka shauk, subah ya raat ki chai. Badge milte hi celebration aata hai aur wo badge shelf me saj jata hai, share bhi kar sakte ho. Tap game me 10 second me kulhad par tap karke score banta hai; challenge link dost ko bhejo, dost ko tumhara score todna hoga."
             />
             <Faq
               q="How do I send my receipt to someone?"
@@ -1233,6 +1420,18 @@ export default function App() {
         </Suspense>
       )}
 
+      {currentCelebration && (
+        <Celebration
+          item={
+            currentCelebration.kind === 'badge'
+              ? { kind: 'badge', badge: badgeForCelebration(currentCelebration.badgeId) }
+              : currentCelebration
+          }
+          onClose={() => setCelebrationQueue((q) => q.slice(1))}
+          onShare={handleShareCelebration}
+        />
+      )}
+
       {toast && (
         <div
           role="status"
@@ -1244,6 +1443,10 @@ export default function App() {
       )}
     </div>
   );
+}
+
+function badgeForCelebration(id) {
+  return BADGES.find((b) => b.id === id) || BADGES[0];
 }
 
 function Header({ theme, onToggleTheme }) {
@@ -1273,6 +1476,18 @@ function Header({ theme, onToggleTheme }) {
             className="btn-ghost hidden min-h-[44px] items-center px-4 text-sm sm:inline-flex"
           >
             Leaderboard
+          </a>
+          <a
+            href="#badges"
+            className="btn-ghost hidden min-h-[44px] items-center px-4 text-sm lg:inline-flex"
+          >
+            Badges
+          </a>
+          <a
+            href="#tap-game"
+            className="btn-ghost hidden min-h-[44px] items-center px-4 text-sm lg:inline-flex"
+          >
+            Tap Game
           </a>
           <a
             href={GITHUB_URL}

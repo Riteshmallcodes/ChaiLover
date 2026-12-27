@@ -1,4 +1,4 @@
-# Chai Lover — Daily Chai Counter, Streak & Health Tracker
+# Chai Lover — Chai Counter, Streak Flame, Badges & Leaderboard
 
 **Chai Lover is a free daily chai counter and tea tracker for chai lovers in India.** Count every cup of cutting, ginger, cardamom or masala chai with one tap, keep your chai streak, and use the built-in caffeine tracker to see what your daily chai is doing to your body — all in your browser, with no login and nothing uploaded.
 
@@ -16,8 +16,11 @@
 - **Customize** — your name, daily goal, price per chai, sugar level, cup size, tap sounds, theme, and background music
 - **Background music** — "Meri Chai Ki Tapri Pe" on loop (the default), plus Silent and four synthesized ambience scenes (Rainy Tapri, Morning Raga, Lo-fi Evening, Street Sounds), with volume control; it only plays when you ask
 - **Animated tapri scene** — brass kettle on a blue flame, steaming clay kulhad, string lights, rain and evening modes, drawn on canvas at 60fps with no image assets
+- **Snapchat-style streak flame** — a big flickering flame with your streak days; it dims in the evening with an hours-left warning if today's chai is still pending, one freeze per week auto-saves a missed day, milestones at 3/7/15/30/100 days celebrate with confetti, and your best streak is always remembered
+- **Chai badges** — 14 clay-medal achievements (streaks, big days, ginger/masala devotion, morning and night chai, 50/100 kulhad clubs) on a badge shelf; unlocking one pops a celebration after the pour, and badges are shareable
+- **Kulhad tap game** — 10 seconds of tapping the kulhad while chai splashes and the level rises; best score is saved, and a challenge link lets a friend try to beat your score
 - **Streaks and stats** — today, last 7 days, this month and all-time totals, plus a 7-day bar graph
-- **Dark and light themes** — slate surfaces, chai amber accent, hairline borders; follows your system preference
+- **Kulhad design, dark and light** — one clay design language across the whole site: terracotta, cream and chai-amber, grain-textured kulhad cards with rounded rims, in both themes; follows your system preference
 - **Chai Leaderboard** — a podium for today's top three, streak flames and your own highlighted row. Share your score link (WhatsApp / copy / system share) and a friend who opens it lands on your board, and you on theirs; ranking is by today's cups, and yesterday's score sinks greyed-out below so it never poses as today's. Only real friends, no fake users
 - **Global leaderboard ready** — point `src/lib/leaderboardConfig.js` at a free Supabase project and run `supabase/leaderboard.sql` there, and the same board becomes a true global leaderboard: one anonymous row per browser, public reads, writes only through a validating RPC (count capped at 15, nobody can edit anyone else's row). Until then the share-link board runs as the fallback
 - **Private by design** — counts are saved in `localStorage` on your device. No login, no tracking; the only thing that ever leaves the browser is the leaderboard score you choose to share
