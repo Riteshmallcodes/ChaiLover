@@ -8,6 +8,11 @@ const CLAIMED_KEY = 'chai-claimed-v1';
 const SNOOZE_KEY = 'chai-claim-snooze-v1';
 
 // Pure decision matrix (unit-tested).
+// claimedServer is tri-state: true = server has this device's claim,
+// false = server definitively has NO claim for this device (source of
+// truth — e.g. claims were reset, so stale local markers are cleared
+// and the card shows again), null/undefined = unknown (offline/error,
+// fall back to the local marker).
 export function decideCard({
   configured,
   spotsAvailable,
@@ -17,13 +22,17 @@ export function decideCard({
   now = Date.now(),
 }) {
   if (!configured) return { show: false, reason: 'not_configured' };
-  if (claimedLocal || claimedServer) return { show: false, reason: 'already_claimed' };
+  if (claimedServer === true) return { show: false, reason: 'already_claimed' };
+  const staleLocal = Boolean(claimedLocal && claimedServer === false && spotsAvailable === true);
+  if (claimedLocal && !staleLocal) return { show: false, reason: 'already_claimed' };
   if (spotsAvailable === null || spotsAvailable === undefined) {
     return { show: false, reason: 'unknown_availability' };
   }
   if (!spotsAvailable) return { show: false, reason: 'full' };
-  if (snoozedUntil && now < snoozedUntil) return { show: false, reason: 'snoozed' };
-  return { show: true, reason: 'first_visit' };
+  if (!staleLocal && snoozedUntil && now < snoozedUntil) {
+    return { show: false, reason: 'snoozed' };
+  }
+  return { show: true, reason: 'first_visit', clearStaleMarkers: staleLocal };
 }
 
 function readLocal(key) {
@@ -38,6 +47,13 @@ function writeLocal(key, value) {
     globalThis.localStorage?.setItem(key, value);
   } catch {
     /* private mode etc. — cookie/IndexedDB still cover us */
+  }
+}
+function removeLocal(key) {
+  try {
+    globalThis.localStorage?.removeItem(key);
+  } catch {
+    /* ignore */
   }
 }
 
@@ -59,6 +75,13 @@ function writeCookie(key, value, days) {
     /* ignore */
   }
 }
+function deleteCookie(key) {
+  try {
+    globalThis.document.cookie = `${key}=; max-age=0; path=/; SameSite=Lax`;
+  } catch {
+    /* ignore */
+  }
+}
 
 function idb(op, key, value) {
   return new Promise((resolve) => {
@@ -72,7 +95,8 @@ function idb(op, key, value) {
           const db = open.result;
           const tx = db.transaction('markers', op === 'get' ? 'readonly' : 'readwrite');
           const store = tx.objectStore('markers');
-          const req = op === 'get' ? store.get(key) : store.put(value, key);
+          const req =
+            op === 'get' ? store.get(key) : op === 'delete' ? store.delete(key) : store.put(value, key);
           req.onsuccess = () => resolve(req.result ?? null);
           req.onerror = () => resolve(null);
         } catch {
@@ -100,6 +124,18 @@ export async function markClaimed() {
   writeLocal(CLAIMED_KEY, value);
   writeCookie(CLAIMED_KEY, value, 3650);
   await idb('put', CLAIMED_KEY, value);
+}
+
+// Server says this device has no claim (e.g. claims were reset) but
+// local markers still say claimed: wipe them from all three stores so
+// the card can show again. Display only — the claim RPC still rejects
+// real duplicates server-side.
+export async function clearClaimedMarkers() {
+  for (const key of [CLAIMED_KEY, SNOOZE_KEY]) {
+    removeLocal(key);
+    deleteCookie(key);
+    await idb('delete', key);
+  }
 }
 
 export async function snoozeCard(now = Date.now()) {

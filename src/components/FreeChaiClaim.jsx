@@ -8,7 +8,13 @@ import {
   submitClaim,
   validateClaim,
 } from '../lib/chaiClaim.js';
-import { decideCard, markClaimed, readMarkers, snoozeCard } from '../lib/claimCard.js';
+import {
+  clearClaimedMarkers,
+  decideCard,
+  markClaimed,
+  readMarkers,
+  snoozeCard,
+} from '../lib/claimCard.js';
 import { deviceFingerprint } from '../lib/fingerprint.js';
 import ClaimCard from './ClaimCard.jsx';
 import TransferAnimation from './TransferAnimation.jsx';
@@ -78,16 +84,15 @@ export default function FreeChaiClaim() {
       fingerprintRef.current = fingerprint;
       setOfferAvailable(available);
 
-      let claimedServer = false;
-      if (!markers.claimedLocal && fingerprint) {
-        claimedServer = await checkFingerprintClaimed(fingerprint).catch(() => false);
+      // Server is the source of truth: always ask, even when a local
+      // marker exists. false = no claim on server (e.g. after a reset)
+      // so stale local markers are cleared and the card shows again.
+      // null = unknown (offline/error/no fingerprint): trust local.
+      let claimedServer = null;
+      if (fingerprint) {
+        claimedServer = await checkFingerprintClaimed(fingerprint).catch(() => null);
       }
       if (!alive) return;
-      if (markers.claimedLocal || claimedServer) {
-        setAlreadyClaimed(true);
-        if (claimedServer && !markers.claimedLocal) markClaimed();
-        return;
-      }
       const decision = decideCard({
         configured: true,
         spotsAvailable: available,
@@ -95,6 +100,15 @@ export default function FreeChaiClaim() {
         claimedServer,
         snoozedUntil: markers.snoozedUntil,
       });
+      if (decision.reason === 'already_claimed') {
+        setAlreadyClaimed(true);
+        if (claimedServer === true && !markers.claimedLocal) markClaimed();
+        return;
+      }
+      if (decision.clearStaleMarkers) {
+        await clearClaimedMarkers().catch(() => {});
+        if (!alive) return;
+      }
       if (decision.show) {
         timer = setTimeout(() => alive && setCardOpen(true), 900);
       }

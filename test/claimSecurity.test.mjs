@@ -39,9 +39,39 @@ test('card decision matrix', () => {
     snoozedUntil: null,
     now: 1_000_000,
   };
-  assert.deepEqual(decideCard(base), { show: true, reason: 'first_visit' });
-  assert.equal(decideCard({ ...base, claimedLocal: true }).reason, 'already_claimed');
+  assert.deepEqual(decideCard(base), {
+    show: true,
+    reason: 'first_visit',
+    clearStaleMarkers: false,
+  });
+  // Server definitively has no claim (e.g. after reset): stale local
+  // markers are cleared and the card shows again.
+  assert.deepEqual(decideCard({ ...base, claimedLocal: true, claimedServer: false }), {
+    show: true,
+    reason: 'first_visit',
+    clearStaleMarkers: true,
+  });
+  // ...even if the card was also snoozed before the reset.
+  assert.equal(
+    decideCard({
+      ...base,
+      claimedLocal: true,
+      claimedServer: false,
+      snoozedUntil: base.now + SNOOZE_DAYS * 24 * 60 * 60 * 1000,
+    }).show,
+    true,
+  );
+  // Server confirms the claim: hide, whatever local says.
+  assert.equal(decideCard({ ...base, claimedLocal: true, claimedServer: true }).reason, 'already_claimed');
   assert.equal(decideCard({ ...base, claimedServer: true }).reason, 'already_claimed');
+  // Offline/unknown server answer: fall back to the local marker.
+  assert.equal(decideCard({ ...base, claimedLocal: true, claimedServer: null }).reason, 'already_claimed');
+  assert.equal(decideCard({ ...base, claimedLocal: true, claimedServer: undefined }).reason, 'already_claimed');
+  // Stale marker but offer full: stay hidden, do not clear/show.
+  assert.equal(
+    decideCard({ ...base, claimedLocal: true, claimedServer: false, spotsAvailable: false }).reason,
+    'already_claimed',
+  );
   assert.equal(decideCard({ ...base, spotsAvailable: false }).reason, 'full');
   assert.equal(decideCard({ ...base, spotsAvailable: null }).reason, 'unknown_availability');
   assert.equal(decideCard({ ...base, configured: false }).reason, 'not_configured');
