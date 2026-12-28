@@ -47,7 +47,7 @@ export default function ClaimCard({
           <span className="claim-coin"><span>₹{CLAIM_AMOUNT_INR}</span></span>
         </div>
         <h3 className="claim-title">
-          <span className="claim-amount">₹{CLAIM_AMOUNT_INR} free chai</span>
+          <span className="claim-amount">₹{CLAIM_AMOUNT_INR}</span> free chai
         </h3>
 
         {accepted ? (

@@ -234,8 +234,8 @@ input[type='range'] {
   width: 40px; height: 40px; border-radius: 999px;
   display: flex; align-items: center; justify-content: center;
   font-size: 22px; font-weight: 700; line-height: 1;
-  background: rgba(255,253,248,.42); color: #6f6252;
-  border: 1px solid rgba(227,217,200,.8);
+  background: rgba(255,253,248,.82); color: #3d2708;
+  border: 1px solid rgba(146,96,32,.35);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   transition: transform .15s ease, background .15s ease;
 }
@@ -246,15 +246,13 @@ input[type='range'] {
   text-transform: uppercase; color: var(--accent-strong);
 }
 .claim-title {
-  margin-top: 2px; padding: 0 26px; text-shadow: 0 1px 12px rgba(255,253,248,.9);
+  margin-top: 2px; padding: 0 26px; color: #2b1603;
+  text-shadow: 0 1px 0 rgba(255,255,255,.75), 0 0 22px rgba(255,248,230,.95), 0 2px 10px rgba(255,253,248,.8);
   font-family: Sora, Inter, sans-serif;
   font-size: 30px; font-weight: 800; line-height: 1.15; letter-spacing: -.01em;
 }
-.claim-amount {
-  background: linear-gradient(92deg, #a86408, #f0a832 55%, #c4622d);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.claim-sub { margin: 9px auto 0; max-width: 340px; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+.claim-amount { color: #8a4500; }
+.claim-sub { margin: 9px auto 0; max-width: 340px; font-size: 14.5px; font-weight: 600; line-height: 1.5; color: #4a2c0d; text-shadow: 0 1px 0 rgba(255,255,255,.7); }
 .claim-spots {
   margin-top: 13px; display: inline-flex; align-items: center; gap: 9px;
   padding: 7px 14px; border-radius: 999px;
@@ -272,24 +270,31 @@ input[type='range'] {
 .claim-spots-dark .claim-spots-dots i { background: transparent; border-color: #7fd08a; }
 .claim-spots-dark .claim-spots-dots i.taken { background: #7fd08a; }
 
-.claim-form { margin-top: 16px; display: grid; gap: 10px; text-align: left; position: relative; }
-.claim-form label { display: block; margin-bottom: 5px; font-size: 13px; font-weight: 700; }
+.claim-form {
+  margin-top: 16px; display: grid; gap: 10px; text-align: left; position: relative;
+  padding: 14px; border-radius: 28px;
+  background: rgba(255,253,248,.58);
+  border: 1px solid rgba(255,255,255,.75);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 10px 28px rgba(90,50,15,.10);
+  backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3);
+}
+.claim-form label { display: block; margin-bottom: 5px; font-size: 13px; font-weight: 800; color: #2b1603; }
 .claim-form input {
   width: 100%; min-height: 50px; padding: 0 16px;
-  border-radius: 999px; font-size: 16px; color: var(--text);
-  background: rgba(255,255,255,.68);
-  border: 1.5px solid rgba(255,255,255,.72);
+  border-radius: 999px; font-size: 16px; font-weight: 600; color: #241305;
+  background: rgba(255,255,255,.94);
+  border: 1.5px solid rgba(146,96,32,.38);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
 }
-.claim-form input::placeholder { color: #a2937d; }
+.claim-form input::placeholder { color: #6f5638; opacity: 1; font-weight: 600; }
 .claim-form input:focus {
-  outline: none; border-color: var(--accent); background: rgba(255,255,255,.82);
+  outline: none; border-color: #b45f06; background: #fff;
   box-shadow: 0 0 0 4px rgba(240,168,50,.22);
 }
 .claim-form-row { display: grid; gap: 12px; }
 @media (min-width: 480px) { .claim-form-row { grid-template-columns: 1fr 1fr; } }
-.claim-error { font-size: 13.5px; font-weight: 700; color: var(--terracotta); }
+.claim-error { font-size: 13.5px; font-weight: 800; color: #9c2f12; text-shadow: 0 1px 0 rgba(255,255,255,.75); }
 .claim-submit {
   min-height: 54px; width: 100%; border-radius: 999px;
   font-size: 16px; font-weight: 800; color: #1d1305;
@@ -304,7 +309,7 @@ input[type='range'] {
 .claim-privacy { font-size: 11.5px; line-height: 1.5; color: var(--muted); text-align: center; }
 .claim-done { margin-top: 12px; display: grid; gap: 10px; justify-items: center; }
 .claim-done-badge { font-size: 40px; animation: count-spring .5s cubic-bezier(.22,1.4,.36,1); }
-.claim-done-title { font-family: Sora, Inter, sans-serif; font-size: 22px; font-weight: 800; }
+.claim-done-title { font-family: Sora, Inter, sans-serif; font-size: 22px; font-weight: 800; color: #2b1603; text-shadow: 0 1px 0 rgba(255,255,255,.75), 0 0 18px rgba(255,248,230,.95); }
 
 /* Steam wisps, shared by all designs */
 .claim-steam { position: absolute; left: 50%; top: 0; width: 70px; height: 46px; transform: translateX(-50%); pointer-events: none; }
@@ -336,11 +341,11 @@ input[type='range'] {
 .claim-design-1 {
   border-radius: 56px 56px 48px 48px / 64px 64px 48px 48px;
   background:
-    radial-gradient(90% 55% at 50% 0%, rgba(247,192,92,.34), transparent 60%),
-    linear-gradient(165deg, rgba(255,253,248,.62), rgba(251,238,211,.52) 60%, rgba(255,253,248,.58));
-  border: 1.5px solid rgba(255,255,255,.68);
-  box-shadow: 0 30px 70px rgba(90,50,15,.28), inset 0 1px 0 rgba(255,255,255,.8), inset 0 -18px 34px rgba(240,168,50,.14);
-  backdrop-filter: blur(20px) saturate(1.5); -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    radial-gradient(90% 55% at 50% 0%, rgba(247,192,92,.30), transparent 60%),
+    linear-gradient(165deg, rgba(255,253,248,.86), rgba(251,238,211,.80) 60%, rgba(255,253,248,.84));
+  border: 1.5px solid rgba(255,255,255,.82);
+  box-shadow: 0 30px 70px rgba(90,50,15,.28), inset 0 1px 0 rgba(255,255,255,.9), inset 0 -18px 34px rgba(240,168,50,.12);
+  backdrop-filter: blur(26px) saturate(1.35); -webkit-backdrop-filter: blur(26px) saturate(1.35);
   animation: claim-pop .55s cubic-bezier(.22,1.4,.36,1) both, claim-float 5s ease-in-out .6s infinite;
 }
 @keyframes claim-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
