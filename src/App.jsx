@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TapriCanvas from './components/TapriCanvas.jsx';
-import FreeChaiClaim from './components/FreeChaiClaim.jsx';
+
 const ChaiPourAnimation = lazy(() => import('./components/ChaiPourAnimation.jsx'));
 import {
   CHAI_TYPES,
@@ -73,6 +73,12 @@ export default function App() {
   const theme = settings.theme || systemTheme();
 
   useEffect(() => {
+    const idle = window.requestIdleCallback || ((fn) => window.setTimeout(fn, 1200));
+    const id = idle(() => { import('./components/ChaiPourAnimation.jsx').catch(() => {}); });
+    return () => { if (window.cancelIdleCallback) window.cancelIdleCallback(id); };
+  }, []);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
@@ -119,17 +125,6 @@ export default function App() {
     return () => observer.disconnect();
   }, [reducedMotion]);
 
-  // Idle-preload the pour animation chunk so the first tap plays instantly.
-  useEffect(() => {
-    const id = window.requestIdleCallback
-      ? window.requestIdleCallback(() => { import('./components/ChaiPourAnimation.jsx'); })
-      : window.setTimeout(() => { import('./components/ChaiPourAnimation.jsx'); }, 1500);
-    return () => {
-      if (window.cancelIdleCallback) window.cancelIdleCallback(id);
-      else window.clearTimeout(id);
-    };
-  }, []);
-
   // Never leave ambience running after the page goes away.
   useEffect(() => () => stopMusic(), []);
 
@@ -157,16 +152,12 @@ export default function App() {
   const setSetting = (patch) => setSettings((prev) => normalizeSettings({ ...prev, ...patch }));
 
   const handleAdd = () => {
-    if (atLimit) return;
+    if (atLimit || pouring) return;
+    setPouring(true);
     setState((prev) => addChai(prev, settings.type, dateKey()));
     setToday(dateKey());
     setBurstKey((k) => k + 1);
-    if (reducedMotion) {
-      playChaiAdded(settings.muted);
-    } else if (!pouring) {
-      // Tillu's original 10s kettle->kulhad pour; touch locked during it.
-      setPouring(true);
-    }
+    playChaiAdded(settings.muted);
     if (todayCount + 1 === DAILY_LIMIT) {
       showToast('That is 15 cups — today\'s limit is complete. See you tomorrow.');
     } else if (todayCount + 1 === settings.goal) {
@@ -269,7 +260,7 @@ export default function App() {
 
       <main className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
         {/* Hero */}
-        <section data-explore="hero" className="grid items-center gap-6 pt-8 lg:grid-cols-[1fr_1.15fr] lg:pt-12">
+        <section className="grid items-center gap-6 pt-8 lg:grid-cols-[1fr_1.15fr] lg:pt-12">
           <div>
             <p className="eyebrow">Your daily chai counter</p>
             <h1 className="mt-3 font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
@@ -321,7 +312,7 @@ export default function App() {
         </section>
 
         {/* Counter + receipt */}
-        <section id="counter" data-explore="counter" className="reveal scroll-mt-24 pt-12">
+        <section id="counter" className="reveal scroll-mt-24 pt-12">
           <p className="eyebrow">Today&apos;s counter</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">One tap per cup</h2>
 
@@ -406,17 +397,14 @@ export default function App() {
               </fieldset>
 
               <div className="mt-6 flex flex-wrap items-center gap-3">
-                <span className="chai-add-wrap flex-1 sm:flex-none">
-                  <button
-                    type="button"
-                    onClick={handleAdd}
-                    disabled={atLimit}
-                    className={`btn-primary min-h-[60px] w-full px-8 font-display text-xl sm:px-12${burstKey > 0 ? ' chai-add-pop' : ''}`}
-                    key={burstKey}
-                  >
-                    {atLimit ? 'Limit complete' : '+1 Chai'}
-                  </button>
-                                  </span>
+                <button
+                  type="button"
+                  onClick={handleAdd}
+                  disabled={atLimit}
+                  className="btn-primary min-h-[60px] flex-1 px-8 font-display text-xl sm:flex-none sm:px-12"
+                >
+                  {atLimit ? 'Limit complete' : '+1 Chai'}
+                </button>
                 <button
                   type="button"
                   onClick={handleUndo}
@@ -446,7 +434,7 @@ export default function App() {
             </div>
 
             {/* Receipt */}
-            <div id="receipt" className="card scroll-mt-24 p-5 sm:p-6">
+            <div className="card p-5 sm:p-6">
               <p className="eyebrow">Daily receipt</p>
               <div
                 key={`${todayCount}-${settings.name}`}
@@ -539,7 +527,7 @@ export default function App() {
         </section>
 
         {/* Health */}
-        <section id="health" data-explore="health" className="reveal scroll-mt-24 pt-14">
+        <section id="health" className="reveal scroll-mt-24 pt-14">
           <p className="eyebrow">Chai and your body</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">
             What {todayCount === 0 ? 'your chai' : `${todayCount} cup${todayCount === 1 ? '' : 's'}`} means today
@@ -656,7 +644,7 @@ export default function App() {
         </section>
 
         {/* Customize */}
-        <section id="customize" data-explore="customize" className="reveal scroll-mt-24 pt-14">
+        <section id="customize" className="reveal scroll-mt-24 pt-14">
           <p className="eyebrow">Make it yours</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">Customize</h2>
 
@@ -840,16 +828,13 @@ export default function App() {
               </>
             )}
             <span className="text-xs" style={{ color: 'var(--muted)' }}>
-              Your counts live only in this browser.
+              Your counts live only in this browser. Nothing is uploaded.
             </span>
           </div>
         </section>
 
-        <FreeChaiClaim />
-        {pouring && (<Suspense fallback={null}><ChaiPourAnimation muted={settings.muted} onDone={() => setPouring(false)} /></Suspense>)}
-
         {/* FAQ */}
-        <section data-explore="faq" className="reveal pt-14">
+        <section className="reveal pt-14">
           <p className="eyebrow">Questions</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">Good to know</h2>
           <div className="card mt-6 divide-y" style={{ borderColor: 'var(--border)' }}>
@@ -859,7 +844,7 @@ export default function App() {
             />
             <Faq
               q="Where is my chai data saved?"
-              a="Counts, streak, graph and every Customize choice live only in your browser's local storage on this device, and there is no account. The only exception is the free chai claim: if you claim, your mobile number and UPI id are stored privately so the ₹10 can be sent and duplicates stopped. They are never shown publicly."
+              a="Only in your browser's local storage on this device — counts, streak, graph and every Customize choice. Close the tab, come back tomorrow, and it is all still here. Nothing is sent to a server, and there is no account."
             />
             <Faq
               q="How are caffeine, sugar and calories estimated?"
@@ -885,6 +870,12 @@ export default function App() {
           </span>
         </div>
       </footer>
+
+      {pouring && (
+        <Suspense fallback={null}>
+          <ChaiPourAnimation muted={settings.muted} onDone={() => setPouring(false)} />
+        </Suspense>
+      )}
 
       {toast && (
         <div

@@ -39,58 +39,9 @@ npm test        # unit tests for the limit, streaks, totals, health and settings
 npm run build   # production build into docs/ for GitHub Pages
 ```
 
-## Free chai claim (₹10)
-
-A limited number of new users can claim ₹10 for a free chai; the cap
-and remaining count are not shown publicly. A first-time visitor
-sees a transparent glass card with the mobile/UPI form and a close (×)
-button; closing snoozes it for 7 days, claiming removes it for good on
-that device. Tapping a form field first shows "Explore the full
-website, then claim": a green % ring at the side tracks real exploring
-(scroll depth + main sections seen + at least 25s with the tab visible,
-so a fast scroll alone cannot finish), and at 100% the claim card
-returns with the form unlocked. The explore gate is client-side — its
-job is making people see the website; the server layers below are what
-stop duplicate claims. Once the cap is reached the card, ring and form
-all disappear and the site runs as normal.
-
-One claim per person, enforced atomically in the database so a sixth claim
-can never slip in. Anti-repeat layers, all server-side: unique mobile
-number, unique UPI id, unique hashed device fingerprint (canvas/WebGL/
-screen/timezone signals, so a new browser, incognito or cleared data on
-the same device is still recognised), unique hashed IP, honeypot +
-minimum fill time against bots, and a rate limit of 10 attempts per hour
-per IP/fingerprint. Fingerprint and IP are stored only as SHA-256 hashes.
-Claimed markers also live in localStorage, a cookie and IndexedDB.
-
-Honest limit: without an account or KYC, no system can prove that a
-brand-new phone with a new number and new UPI is the same human — that
-looks like a new person to any website. These layers make repeat claiming
-impractical for an ordinary person, which is the right level for a ₹10,
-5-spot offer. Note the IP rule is strict: a second genuine person on the
-same shared hostel/NAT IP will be blocked.
-
-Setup (one time):
-
-1. Run `supabase/chai_claims.sql` in the Supabase SQL editor.
-2. Copy `.env.example` to `.env` and fill `VITE_SUPABASE_ANON_KEY`
-   (the public anon key; row level security blocks all direct table
-   access, only the claim functions are callable).
-3. `npm run build` and publish `docs/` as usual.
-
-Paying claims (manual, no gateway): open the Supabase dashboard →
-Table Editor → `chai_claims`. Rows with `status = pending` are waiting.
-Check the mobile/UPI look genuine, send ₹10 to the `upi_id` from any UPI
-app, then set `status = paid` and `paid_at = now()`. Claim details are
-never readable from the public website.
-
-Note: there is no OTP check in this version, so verify each claim by eye
-before paying. A payment gateway only makes sense if this grows far
-beyond a handful of claims.
-
 ## Tech stack
 
-React 18, Vite, Tailwind CSS, Canvas 2D, WebAudio, Supabase (claim RPC only).
+React 18, Vite, Tailwind CSS, Canvas 2D, WebAudio. No backend and no external assets.
 
 ## License
 

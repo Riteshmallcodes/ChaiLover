@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { KETTLE_SRC, KULHAD_SRC } from '../lib/pourAssets.js';
-import { loadPourSong, playChaiPour, playPourSong } from '../lib/sound.js';
+import { playChaiPour } from '../lib/sound.js';
 
 // Ten-second transparent celebration that plays every time a chai is counted.
 // The kettle and the kulhad are photorealistic cutouts (see pourAssets.js),
@@ -237,12 +237,10 @@ export default function ChaiPourAnimation({ muted, onDone }) {
     let timer = 0;
     let finished = false;
     let cancelled = false;
-    let stopSong = () => {};
 
     const finish = () => {
       if (!finished) {
         finished = true;
-        stopSong();
         doneRef.current?.();
       }
     };
@@ -254,13 +252,10 @@ export default function ChaiPourAnimation({ muted, onDone }) {
       img.src = src;
     });
 
-    Promise.all([load(KETTLE_SRC), load(KULHAD_SRC), loadPourSong()])
-      .then(([kettleImg, kulhadImg, pourSongSrc]) => {
+    Promise.all([load(KETTLE_SRC), load(KULHAD_SRC)])
+      .then(([kettleImg, kulhadImg]) => {
         if (cancelled) return;
-        // Sound and picture start together, exactly in sync. The pour song
-        // is time-fitted to the ten seconds (see playPourSong); the soft
-        // kettle/pour effects sit underneath it.
-        stopSong = playPourSong(pourSongSrc, muted, POUR_DURATION_MS / 1000);
+        // Synthesized pour sound starts with the picture, in sync.
         playChaiPour(muted);
         const start = performance.now();
         timer = window.setTimeout(finish, POUR_DURATION_MS);
@@ -442,7 +437,6 @@ export default function ChaiPourAnimation({ muted, onDone }) {
 
     return () => {
       cancelled = true;
-      stopSong();
       cancelAnimationFrame(raf);
       window.clearTimeout(timer);
       window.removeEventListener('resize', resize);
