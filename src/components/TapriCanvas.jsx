@@ -307,7 +307,7 @@ function drawSign(ctx, evening) {
   ctx.lineWidth = 1.6;
   ctx.stroke();
   ctx.fillStyle = '#f7c05c';
-  ctx.font = '700 27px Fraunces, Georgia, serif';
+  ctx.font = '700 27px Sora, Inter, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.shadowColor = evening ? 'rgba(240,168,50,0.9)' : 'rgba(240,168,50,0.35)';
@@ -350,7 +350,7 @@ function drawCounter(ctx, evening) {
     ctx.strokeRect(x + 0.5, 398.5, 85, 121);
   }
   ctx.fillStyle = 'rgba(240,168,50,0.9)';
-  ctx.font = '600 15px Outfit, sans-serif';
+  ctx.font = '600 15px Inter, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('CUTTING  •  GINGER  •  CARDAMOM  •  MASALA', W / 2, 470);
 }
@@ -544,7 +544,7 @@ function drawKulhad(ctx, now, dt, state, burst, evening) {
     const t = sinceBurst / 1.15;
     ctx.globalAlpha = 1 - t;
     ctx.fillStyle = '#f7c05c';
-    ctx.font = '800 40px Fraunces, Georgia, serif';
+    ctx.font = '800 40px Sora, Inter, sans-serif';
     ctx.textAlign = 'center';
     ctx.shadowColor = 'rgba(240,168,50,0.8)';
     ctx.shadowBlur = 14;

@@ -1,0 +1,214 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  CLAIM_AMOUNT_INR,
+  checkFingerprintClaimed,
+  claimOutcome,
+  claimsConfigured,
+  fetchOfferAvailable,
+  submitClaim,
+  validateClaim,
+} from '../lib/chaiClaim.js';
+import { decideCard, markClaimed, readMarkers, snoozeCard } from '../lib/claimCard.js';
+import { deviceFingerprint } from '../lib/fingerprint.js';
+import ClaimCard from './ClaimCard.jsx';
+
+// Preview helper: ?claimDemo=card|accepted|already|full|form
+function demoState() {
+  try {
+    return new URLSearchParams(window.location.search).get('claimDemo');
+  } catch {
+    return null;
+  }
+}
+
+export default function FreeChaiClaim() {
+  const demo = demoState();
+  const [offerAvailable, setOfferAvailable] = useState(
+    demo ? demo !== 'full' : null,
+  );
+  const [form, setForm] = useState({ mobile: '', upiId: '' });
+  const [fieldError, setFieldError] = useState(null);
+  const [outcome, setOutcome] = useState(() => {
+    if (demo === 'accepted') return claimOutcome({ status: 'accepted' });
+    if (demo === 'already') return claimOutcome({ status: 'already_claimed' });
+    if (demo === 'full') return claimOutcome({ status: 'full' });
+    return null;
+  });
+  const [sending, setSending] = useState(false);
+  const [cardOpen, setCardOpen] = useState(demo === 'card');
+  const [alreadyClaimed, setAlreadyClaimed] = useState(demo === 'already');
+  const [honeypot, setHoneypot] = useState('');
+  const formStartedAt = useRef(Date.now());
+  const fingerprintRef = useRef('');
+
+  useEffect(() => {
+    if (demo || !claimsConfigured()) return undefined;
+    let alive = true;
+    let timer;
+    (async () => {
+      const [markers, fingerprint, available] = await Promise.all([
+        readMarkers().catch(() => ({ claimedLocal: false, snoozedUntil: null })),
+        deviceFingerprint().catch(() => ''),
+        fetchOfferAvailable().catch(() => null),
+      ]);
+      if (!alive) return;
+      fingerprintRef.current = fingerprint;
+      setOfferAvailable(available);
+
+      let claimedServer = false;
+      if (!markers.claimedLocal && fingerprint) {
+        claimedServer = await checkFingerprintClaimed(fingerprint).catch(() => false);
+      }
+      if (!alive) return;
+      if (markers.claimedLocal || claimedServer) {
+        setAlreadyClaimed(true);
+        if (claimedServer && !markers.claimedLocal) markClaimed();
+        return;
+      }
+      const decision = decideCard({
+        configured: true,
+        spotsAvailable: available,
+        claimedLocal: markers.claimedLocal,
+        claimedServer,
+        snoozedUntil: markers.snoozedUntil,
+      });
+      if (decision.show) {
+        timer = setTimeout(() => alive && setCardOpen(true), 900);
+      }
+    })();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [demo]);
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    const check = validateClaim(form);
+    if (!check.ok) {
+      setFieldError(check);
+      setOutcome(null);
+      return;
+    }
+    setFieldError(null);
+    setSending(true);
+    try {
+      if (!fingerprintRef.current) {
+        fingerprintRef.current = await deviceFingerprint().catch(() => '');
+      }
+      const result = demo
+        ? claimOutcome({ status: 'accepted' })
+        : await submitClaim(check.value, {
+            fingerprint: fingerprintRef.current,
+            honeypot,
+            fillMs: Date.now() - formStartedAt.current,
+          });
+      setOutcome(result);
+      if (result.kind === 'accepted' || result.kind === 'already_claimed') {
+        setAlreadyClaimed(true);
+        markClaimed();
+      }
+      if (result.kind === 'accepted') {
+        setForm({ mobile: '', upiId: '' });
+      }
+      if (result.kind === 'full') {
+        setOfferAvailable(false);
+      }
+    } catch {
+      setOutcome(claimOutcome(null));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const showForm = offerAvailable === true && !alreadyClaimed && outcome?.kind !== 'accepted';
+  const showStatus = Boolean(outcome) && !cardOpen;
+
+  return (
+    <>
+      {showForm && (
+        <section id="free-chai" className="reveal scroll-mt-24 pt-14">
+          <h2 className="font-display text-3xl font-bold tracking-tight">
+            ₹{CLAIM_AMOUNT_INR} free chai
+          </h2>
+          <form onSubmit={onSubmit} noValidate className="card mt-5 p-5 sm:p-6">
+            <input
+              type="text" name="website" value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+              tabIndex={-1} autoComplete="off" aria-hidden="true"
+              style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
+            />
+            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+              <input
+                id="claim-mobile" aria-label="Mobile number"
+                className="field min-h-[50px] w-full px-4 text-base"
+                value={form.mobile}
+                onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+                inputMode="tel" autoComplete="tel" placeholder="Mobile number"
+              />
+              <input
+                id="claim-upi" aria-label="UPI id"
+                className="field min-h-[50px] w-full px-4 text-base"
+                value={form.upiId}
+                onChange={(e) => setForm({ ...form, upiId: e.target.value })}
+                autoComplete="off" placeholder="UPI id"
+              />
+              <button
+                type="submit" disabled={sending}
+                className="btn-primary inline-flex min-h-[50px] items-center justify-center px-6 text-base font-bold"
+              >
+                {sending ? 'Claiming…' : `Claim ₹${CLAIM_AMOUNT_INR}`}
+              </button>
+            </div>
+            {fieldError && (
+              <p className="mt-3 text-sm font-semibold" style={{ color: 'var(--terracotta)' }} role="alert">
+                {fieldError.error}
+              </p>
+            )}
+            {outcome && (
+              <p className="mt-3 text-sm font-semibold" style={{ color: 'var(--terracotta)' }} role="alert">
+                {outcome.message}
+              </p>
+            )}
+          </form>
+        </section>
+      )}
+
+      {showStatus && !showForm && (
+        <p className="pt-10 text-base font-semibold" role="status">
+          {outcome.kind === 'accepted' ? `Done ☕ ${outcome.message}` : outcome.message}
+        </p>
+      )}
+
+      {cardOpen && offerAvailable && !alreadyClaimed && (
+        <ClaimCard
+          outcome={outcome}
+          form={form}
+          setForm={setForm}
+          fieldError={fieldError}
+          sending={sending}
+          honeypot={honeypot}
+          setHoneypot={setHoneypot}
+          onSubmit={onSubmit}
+          onClose={() => {
+            setCardOpen(false);
+            if (outcome?.kind !== 'accepted') snoozeCard();
+          }}
+        />
+      )}
+      {cardOpen && outcome?.kind === 'accepted' && (
+        <ClaimCard
+          outcome={outcome}
+          form={form}
+          setForm={setForm}
+          fieldError={fieldError}
+          sending={sending}
+          honeypot={honeypot}
+          setHoneypot={setHoneypot}
+          onSubmit={onSubmit}
+          onClose={() => setCardOpen(false)}
+        />
+      )}
+    </>
+  );
+}

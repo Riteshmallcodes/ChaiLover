@@ -1,1 +1,24 @@
-{"dependencies":{"react":"^18.3.1","react-dom":"^18.3.1"},"description":"Count your daily chai, keep a streak, and have a little fun. Runs fully in the browser with localStorage.","devDependencies":{"@vitejs/plugin-react":"^4.3.1","autoprefixer":"^10.4.20","postcss":"^8.4.47","tailwindcss":"^3.4.14","vite":"^5.4.8"},"name":"chai-lover","private":true,"scripts":{"build":"vite build","dev":"vite","preview":"vite preview","test":"node --test test/chaiStore.test.mjs"},"type":"module","version":"1.0.0"}
+{
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "description": "Count your daily chai, keep a streak, and have a little fun. Runs fully in the browser with localStorage.",
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.1",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.14",
+    "vite": "^5.4.8"
+  },
+  "name": "chai-lover",
+  "private": true,
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.mjs"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}
