@@ -596,18 +596,25 @@ input[type='range'] {
   64%, 100% { opacity: 1; transform: translateY(0); }
 }
 
+/* Phone rides ON the arrow path with the coin: it rises into the
+   centre of the trail, the coin settles onto its screen, and both
+   travel the same S-curve up to the bank. Never parked at the side. */
 .transfer-phone {
-  position: absolute; right: 4%; bottom: 16%; width: 52px;
-  filter: drop-shadow(0 12px 22px rgba(90,50,15,.35));
-  animation: transfer-phone-rise 10s cubic-bezier(.3,.7,.3,1) both;
+  position: absolute; left: 50%; bottom: 13%; width: 56px; z-index: 3;
+  margin-left: -28px;
+  filter: drop-shadow(0 12px 22px rgba(90,50,15,.35)) drop-shadow(0 0 16px rgba(247,192,92,.55));
+  animation: transfer-phone-rise 10s cubic-bezier(.3,.65,.3,1) both;
 }
 .transfer-phone-svg { width: 100%; display: block; }
 @keyframes transfer-phone-rise {
-  0%, 22% { opacity: 0; transform: translateY(70px) rotate(7deg); }
-  36% { opacity: 1; }
-  62% { opacity: 1; transform: translateY(-190px) rotate(-3deg); }
-  74% { transform: translateY(-206px) rotate(0deg) scale(1.05); }
-  84%, 100% { opacity: 1; transform: translateY(-198px) rotate(0deg); }
+  0%, 16% { opacity: 0; transform: translateY(86px) rotate(6deg) scale(.9); }
+  26% { opacity: 1; transform: translate(-26px,-52px) rotate(-3deg); }
+  34% { transform: translate(-34px,-84px) rotate(-2deg); }
+  46% { transform: translate(20px,-176px) rotate(3deg); }
+  60% { transform: translate(-4px,-264px) rotate(-2deg); }
+  70% { opacity: 1; transform: translate(0,-298px) rotate(0deg); }
+  76% { transform: translate(0,-304px) rotate(0deg) scale(1.06); }
+  84%, 100% { opacity: 1; transform: translate(0,-296px) rotate(0deg); }
 }
 .transfer-tick {
   position: absolute; right: -13px; top: -13px; width: 30px; height: 30px;
@@ -655,6 +662,14 @@ input[type='range'] {
 }
 @media (max-height: 640px) {
   .transfer-coin { bottom: 12%; }
+  @keyframes transfer-phone-rise {
+    0%, 16% { opacity: 0; transform: translateY(70px) rotate(6deg) scale(.9); }
+    28% { opacity: 1; transform: translate(-24px,-44px) rotate(-3deg); }
+    46% { transform: translate(16px,-132px) rotate(3deg); }
+    62% { transform: translate(-2px,-198px) rotate(-2deg); }
+    74% { opacity: 1; transform: translate(0,-238px) rotate(0deg) scale(1.05); }
+    84%, 100% { opacity: 1; transform: translate(0,-232px) rotate(0deg); }
+  }
   @keyframes transfer-coin-journey {
     0% { opacity: 0; transform: translateY(40px) scale(.45) rotate(-18deg); }
     9% { opacity: 1; transform: translateY(4px) scale(1.05) rotate(5deg); }

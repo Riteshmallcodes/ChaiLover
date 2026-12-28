@@ -1,8 +1,9 @@
 import { CLAIM_AMOUNT_INR } from '../lib/chaiClaim.js';
 
 // 10-second transparent transfer scene, shown only after a real
-// accepted claim: a ₹10 coin rises out of the kulhad, travels up a
-// glowing arrow trail beside a phone, and settles into a glass bank.
+// accepted claim: a ₹10 coin rises out of the kulhad onto a phone,
+// both ride the glowing arrow trail together, and the coin settles
+// into a glass bank.
 // Then everything fades and a tiny card says the money is on its way.
 // Tap anywhere (or the ×) to skip to that final card.
 
