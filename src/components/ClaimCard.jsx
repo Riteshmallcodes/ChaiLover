@@ -30,10 +30,28 @@ function Kulhad() {
   );
 }
 
+export function ClaimConditions({ conditions, onGoChai, onGoReceipt }) {
+  const { chai, receipt } = conditions;
+  return (
+    <div className="claim-conditions">
+      <button type="button" className={`claim-cond${chai.done ? ' done' : ''}`} onClick={onGoChai}>
+        <span>☕ 5 chai gino</span>
+        <span className="claim-cond-state">{chai.done ? '✓' : `${chai.progress}/${chai.goal}`}</span>
+      </button>
+      <button type="button" className={`claim-cond${receipt.done ? ' done' : ''}`} onClick={onGoReceipt}>
+        <span>🧾 Receipt share karo</span>
+        <span className="claim-cond-state">{receipt.done ? '✓' : '○'}</span>
+      </button>
+    </div>
+  );
+}
+
 export default function ClaimCard({
   outcome, form, setForm, fieldError, sending,
   honeypot, setHoneypot, onSubmit, onClose,
+  conditions, justUnlocked, onGoChai, onGoReceipt,
 }) {
+  const locked = conditions && !conditions.unlocked;
   const accepted = outcome?.kind === 'accepted';
 
   return (
@@ -58,6 +76,9 @@ export default function ClaimCard({
           </div>
         ) : (
           <form onSubmit={onSubmit} noValidate className="claim-form">
+            {conditions && (
+              <ClaimConditions conditions={conditions} onGoChai={onGoChai} onGoReceipt={onGoReceipt} />
+            )}
             <input
               type="text" name="website" value={honeypot}
               onChange={(e) => setHoneypot(e.target.value)}
@@ -65,19 +86,22 @@ export default function ClaimCard({
               style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
             />
             <input
-              id="card-mobile" aria-label="Mobile number" value={form.mobile}
+              id="card-mobile" aria-label="Mobile number" value={form.mobile} disabled={locked}
               inputMode="tel" autoComplete="tel" placeholder="Mobile number"
               onChange={(e) => setForm({ ...form, mobile: e.target.value })}
             />
             <input
-              id="card-upi" aria-label="UPI id" value={form.upiId}
+              id="card-upi" aria-label="UPI id" value={form.upiId} disabled={locked}
               autoComplete="off" placeholder="UPI id"
               onChange={(e) => setForm({ ...form, upiId: e.target.value })}
             />
             {fieldError && <p className="claim-error" role="alert">{fieldError.error}</p>}
             {outcome && <p className="claim-error" role="alert">{outcome.message}</p>}
-            <button type="submit" disabled={sending} className="claim-submit">
-              {sending ? 'Claiming…' : `Claim ₹${CLAIM_AMOUNT_INR}`}
+            <button
+              type="submit" disabled={sending || locked}
+              className={`claim-submit${locked ? ' locked' : ''}${justUnlocked ? ' just-unlocked' : ''}`}
+            >
+              {sending ? 'Claiming…' : locked ? `🔒 Claim ₹${CLAIM_AMOUNT_INR}` : `Claim ₹${CLAIM_AMOUNT_INR}`}
             </button>
           </form>
         )}

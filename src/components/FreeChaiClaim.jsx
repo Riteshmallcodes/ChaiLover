@@ -16,7 +16,8 @@ import {
   snoozeCard,
 } from '../lib/claimCard.js';
 import { deviceFingerprint } from '../lib/fingerprint.js';
-import ClaimCard from './ClaimCard.jsx';
+import ClaimCard, { ClaimConditions } from './ClaimCard.jsx';
+import { claimConditions } from '../lib/claimConditions.js';
 import TransferAnimation from './TransferAnimation.jsx';
 import { TRANSFER_MS, demoFrameOffset, skipTransfer, transferPhaseFor } from '../lib/transfer.js';
 
@@ -43,7 +44,7 @@ function prefersReducedMotion() {
   }
 }
 
-export default function FreeChaiClaim() {
+export default function FreeChaiClaim({ todayCount = 0, receiptDone = false }) {
   const demo = demoState();
   const [offerAvailable, setOfferAvailable] = useState(
     demo ? demo !== 'full' : null,
@@ -57,7 +58,7 @@ export default function FreeChaiClaim() {
     return null;
   });
   const [sending, setSending] = useState(false);
-  const [cardOpen, setCardOpen] = useState(demo === 'card');
+  const [cardOpen, setCardOpen] = useState(['card', 'locked', 'unlocked'].includes(demo));
   const [transferPhase, setTransferPhase] = useState(() => {
     if (demo === 'transfer') {
       return demoFrame() === 'final' ? 'done' : 'playing';
@@ -67,6 +68,25 @@ export default function FreeChaiClaim() {
   });
   const [alreadyClaimed, setAlreadyClaimed] = useState(demo === 'already');
   const [honeypot, setHoneypot] = useState('');
+  const conditions = claimConditions(
+    demo === 'locked'
+      ? { todayCount: 3, receiptDone: false }
+      : demo === 'unlocked'
+        ? { todayCount: 5, receiptDone: true }
+        : { todayCount, receiptDone },
+  );
+  const [justUnlocked, setJustUnlocked] = useState(demo === 'unlocked');
+  const wasUnlocked = useRef(conditions.unlocked);
+  useEffect(() => {
+    if (conditions.unlocked && !wasUnlocked.current) {
+      setJustUnlocked(true);
+      const t = setTimeout(() => setJustUnlocked(false), 1600);
+      wasUnlocked.current = true;
+      return () => clearTimeout(t);
+    }
+    wasUnlocked.current = conditions.unlocked;
+    return undefined;
+  }, [conditions.unlocked]);
   const formStartedAt = useRef(Date.now());
   const fingerprintRef = useRef('');
 
@@ -127,6 +147,10 @@ export default function FreeChaiClaim() {
 
   async function onSubmit(e) {
     e.preventDefault();
+    if (!conditions.unlocked) {
+      setFieldError({ error: 'Pehle dono shartein poori karo.' });
+      return;
+    }
     const check = validateClaim(form);
     if (!check.ok) {
       setFieldError(check);
@@ -169,6 +193,12 @@ export default function FreeChaiClaim() {
     }
   }
 
+  const goTo = (selector) => {
+    setCardOpen(false);
+    document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const onGoChai = () => goTo('#counter');
+  const onGoReceipt = () => goTo('#receipt');
   const showForm = offerAvailable === true && !alreadyClaimed && outcome?.kind !== 'accepted';
   const showStatus = Boolean(outcome) && !cardOpen && !transferPhase;
 
@@ -180,6 +210,7 @@ export default function FreeChaiClaim() {
             ₹{CLAIM_AMOUNT_INR} free chai
           </h2>
           <form onSubmit={onSubmit} noValidate className="card mt-5 p-5 sm:p-6">
+            <ClaimConditions conditions={conditions} onGoChai={onGoChai} onGoReceipt={onGoReceipt} />
             <input
               type="text" name="website" value={honeypot}
               onChange={(e) => setHoneypot(e.target.value)}
@@ -190,22 +221,22 @@ export default function FreeChaiClaim() {
               <input
                 id="claim-mobile" aria-label="Mobile number"
                 className="field min-h-[50px] w-full px-4 text-base"
-                value={form.mobile}
+                value={form.mobile} disabled={!conditions.unlocked}
                 onChange={(e) => setForm({ ...form, mobile: e.target.value })}
                 inputMode="tel" autoComplete="tel" placeholder="Mobile number"
               />
               <input
                 id="claim-upi" aria-label="UPI id"
                 className="field min-h-[50px] w-full px-4 text-base"
-                value={form.upiId}
+                value={form.upiId} disabled={!conditions.unlocked}
                 onChange={(e) => setForm({ ...form, upiId: e.target.value })}
                 autoComplete="off" placeholder="UPI id"
               />
               <button
-                type="submit" disabled={sending}
-                className="btn-primary inline-flex min-h-[50px] items-center justify-center px-6 text-base font-bold"
+                type="submit" disabled={sending || !conditions.unlocked}
+                className={`btn-primary inline-flex min-h-[50px] items-center justify-center px-6 text-base font-bold${!conditions.unlocked ? ' claim-locked-btn' : ''}${justUnlocked ? ' claim-just-unlocked' : ''}`}
               >
-                {sending ? 'Claiming…' : `Claim ₹${CLAIM_AMOUNT_INR}`}
+                {sending ? 'Claiming…' : !conditions.unlocked ? `🔒 Claim ₹${CLAIM_AMOUNT_INR}` : `Claim ₹${CLAIM_AMOUNT_INR}`}
               </button>
             </div>
             {fieldError && (
@@ -238,6 +269,10 @@ export default function FreeChaiClaim() {
           honeypot={honeypot}
           setHoneypot={setHoneypot}
           onSubmit={onSubmit}
+          conditions={conditions}
+          justUnlocked={justUnlocked}
+          onGoChai={onGoChai}
+          onGoReceipt={onGoReceipt}
           onClose={() => {
             setCardOpen(false);
             if (outcome?.kind !== 'accepted') snoozeCard();

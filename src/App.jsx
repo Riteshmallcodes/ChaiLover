@@ -28,6 +28,7 @@ import {
 } from './lib/chaiStore.js';
 import { playChaiAdded, playClink, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
 import { downloadReceiptImage, shareReceiptImage } from './lib/receiptImage.js';
+import { markReceiptDone, readReceiptDone } from './lib/claimConditions.js';
 
 const DATA_KEY = 'chai-lover:data:v1';
 const SETTINGS_KEY = 'chai-lover:settings:v1';
@@ -61,6 +62,7 @@ export default function App() {
   const [burstKey, setBurstKey] = useState(0);
   const [toast, setToast] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [receiptDone, setReceiptDone] = useState(() => readReceiptDone());
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [line] = useState(() => randomLine());
   const [reducedMotion, setReducedMotion] = useState(
@@ -187,6 +189,10 @@ export default function App() {
   const handleShareReceipt = async () => {
     try {
       const result = await shareReceiptImage(receiptData());
+      if (result === 'downloaded' || result === 'shared') {
+        markReceiptDone();
+        setReceiptDone(true);
+      }
       if (result === 'downloaded') showToast('Receipt image downloaded. Send it anywhere.');
       if (result === 'shared') showToast('Receipt shared.');
     } catch {
@@ -197,6 +203,8 @@ export default function App() {
   const handleDownloadReceipt = async () => {
     try {
       await downloadReceiptImage(receiptData());
+      markReceiptDone();
+      setReceiptDone(true);
       showToast('Receipt image downloaded.');
     } catch {
       showToast('Could not create the receipt image in this browser.');
@@ -425,7 +433,7 @@ export default function App() {
             </div>
 
             {/* Receipt */}
-            <div className="card p-5 sm:p-6">
+            <div id="receipt" className="card scroll-mt-24 p-5 sm:p-6">
               <p className="eyebrow">Daily receipt</p>
               <div
                 key={`${todayCount}-${settings.name}`}
@@ -824,7 +832,7 @@ export default function App() {
           </div>
         </section>
 
-        <FreeChaiClaim />
+        <FreeChaiClaim todayCount={todayCount} receiptDone={receiptDone} />
 
         {/* FAQ */}
         <section className="reveal pt-14">
