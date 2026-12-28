@@ -369,6 +369,7 @@ export function healthFor(count, { cupSize = 'regular', sugar = 'regular' } = {}
 // ---------------------------------------------------------------------------
 
 export const MUSIC_OPTIONS = [
+  { id: 'meri-chai-ki-tapri', label: 'Meri Chai Ki Tapri Pe', detail: 'Tapri song, on loop' },
   { id: 'silent', label: 'Silent', detail: 'No background music' },
   { id: 'rainy-tapri', label: 'Rainy Tapri', detail: 'Soft rain on the stall roof' },
   { id: 'morning-raga', label: 'Morning Raga', detail: 'Slow drone and gentle notes' },

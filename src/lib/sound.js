@@ -1,7 +1,9 @@
-// WebAudio sound, synthesized in code. No audio files, nothing copyrighted.
-// Short effects (clink, coin, whistle) plus five background ambience
-// options the user can pick from. Everything is created lazily after a
-// user gesture, so the page stays silent until the user asks for sound.
+// Sound for ChaiLover: synthesized WebAudio effects (clink, coin, whistle,
+// the pour), gentle synthesized ambience scenes, and Pawan's two songs —
+// "Meri Chai Ki Tapri Pe" looped as background music and "Baad mein chai
+// thandi ho jati hai" over the ten-second kulhad pour. Song files are
+// lazy-loaded data URIs, and everything starts after a user gesture, so
+// the page stays silent until the user asks for sound.
 
 let ctx = null;
 
@@ -59,6 +61,94 @@ export function playChaiAdded(muted) {
   playClink(false);
   playCoin(false);
   playWhistle(false);
+}
+
+/**
+ * Sound for the ten-second kulhad pour animation, in sync with the picture:
+ * a soft clink and kettle whistle as it appears, the stream pouring (the
+ * pitch rises as the kulhad fills, like a bottle being filled), gentle
+ * bubbles, a happy clink when the full kulhad stands alone, and a soft
+ * whoosh as it drifts down out of the screen. All synthesized, kept gentle.
+ */
+export function playChaiPour(muted) {
+  if (muted) return;
+  const ac = audioContext();
+  if (!ac) return;
+  const t0 = ac.currentTime;
+  // Soft layer under the pour song, never over it.
+  const master = ac.createGain();
+  master.gain.value = 0.5;
+  master.connect(ac.destination);
+
+  // Kettle and kulhad arrive.
+  tone({ freq: 2093, duration: 0.18, gain: 0.045, start: 0.05, destination: master});
+  tone({ freq: 1400, endFreq: 2050, duration: 0.7, gain: 0.02, start: 0.45, destination: master});
+  tone({ freq: 2050, endFreq: 1850, duration: 0.4, gain: 0.016, start: 1.1, destination: master});
+
+  // The pour itself: filtered noise whose band rises as the kulhad fills.
+  const pourSource = ac.createBufferSource();
+  pourSource.buffer = noiseBuffer(ac, 2);
+  pourSource.loop = true;
+  const pourFilter = ac.createBiquadFilter();
+  pourFilter.type = 'bandpass';
+  pourFilter.Q.value = 1.1;
+  pourFilter.frequency.setValueAtTime(520, t0 + 1.4);
+  pourFilter.frequency.exponentialRampToValueAtTime(1650, t0 + 6.1);
+  const pourGain = ac.createGain();
+  pourGain.gain.setValueAtTime(0, t0 + 1.35);
+  pourGain.gain.linearRampToValueAtTime(0.11, t0 + 1.8);
+  pourGain.gain.setValueAtTime(0.11, t0 + 5.7);
+  pourGain.gain.linearRampToValueAtTime(0, t0 + 6.5);
+  pourSource.connect(pourFilter).connect(pourGain).connect(master);
+  pourSource.start(t0 + 1.35);
+  pourSource.stop(t0 + 6.6);
+
+  // A low, warm body under the stream so it sounds like liquid, not static.
+  const bodySource = ac.createBufferSource();
+  bodySource.buffer = noiseBuffer(ac, 2, true);
+  bodySource.loop = true;
+  const bodyFilter = ac.createBiquadFilter();
+  bodyFilter.type = 'lowpass';
+  bodyFilter.frequency.value = 420;
+  const bodyGain = ac.createGain();
+  bodyGain.gain.setValueAtTime(0, t0 + 1.4);
+  bodyGain.gain.linearRampToValueAtTime(0.05, t0 + 2);
+  bodyGain.gain.linearRampToValueAtTime(0, t0 + 6.45);
+  bodySource.connect(bodyFilter).connect(bodyGain).connect(master);
+  bodySource.start(t0 + 1.4);
+  bodySource.stop(t0 + 6.55);
+
+  // Bubbles rising in the kulhad while it fills.
+  for (let i = 0; i < 12; i += 1) {
+    tone({
+      freq: 320 + i * 46,
+      endFreq: 520 + i * 60,
+      duration: 0.09,
+      gain: 0.014,
+      start: 2 + i * 0.34, destination: master});
+  }
+
+  // Full kulhad alone on screen: clink and a soft coin of satisfaction.
+  tone({ freq: 2093, duration: 0.22, gain: 0.05, start: 7.05, destination: master});
+  tone({ freq: 3136, duration: 0.16, gain: 0.03, start: 7.12, destination: master});
+  tone({ freq: 1568, type: 'triangle', duration: 0.1, gain: 0.04, start: 7.3, destination: master});
+  tone({ freq: 2093, type: 'triangle', duration: 0.26, gain: 0.04, start: 7.42, destination: master});
+
+  // Whoosh as the kulhad drifts down and out towards the viewer.
+  const whooshSource = ac.createBufferSource();
+  whooshSource.buffer = noiseBuffer(ac, 2);
+  whooshSource.loop = true;
+  const whooshFilter = ac.createBiquadFilter();
+  whooshFilter.type = 'lowpass';
+  whooshFilter.frequency.setValueAtTime(950, t0 + 8.2);
+  whooshFilter.frequency.exponentialRampToValueAtTime(260, t0 + 9.9);
+  const whooshGain = ac.createGain();
+  whooshGain.gain.setValueAtTime(0, t0 + 8.2);
+  whooshGain.gain.linearRampToValueAtTime(0.045, t0 + 8.9);
+  whooshGain.gain.linearRampToValueAtTime(0, t0 + 10);
+  whooshSource.connect(whooshFilter).connect(whooshGain).connect(master);
+  whooshSource.start(t0 + 8.2);
+  whooshSource.stop(t0 + 10.05);
 }
 
 // ---------------------------------------------------------------------------
@@ -196,43 +286,114 @@ function volumeToGain(volume) {
   return v * v * 0.55; // gentle curve, ambience should never shout
 }
 
+function songVolume(volume) {
+  const v = Math.min(100, Math.max(0, Number(volume) || 0)) / 100;
+  return Math.pow(v, 1.5) * 0.9; // a song can sit a little prouder
+}
+
+export const TAPRI_SONG_ID = 'meri-chai-ki-tapri';
+
 /**
- * Start one ambience scene. 'silent' (or an unknown id) stops everything.
- * Returns true when sound is actually playing.
+ * Start background music: Pawan's tapri song on loop, or one synthesized
+ * ambience scene. 'silent' (or an unknown id) stops everything.
+ * Returns true when music is playing (the song chunk loads in a blink).
  */
 export function startMusic(id, volume = 50) {
   stopMusic();
-  if (!id || id === 'silent' || !SCENES[id]) return false;
+  if (!id || id === 'silent') return false;
+
+  if (id === TAPRI_SONG_ID) {
+    const session = {
+      id, audio: null, volume, ducked: false, cancelled: false, fadeTimer: 0,
+    };
+    music = session;
+    import('./bgmAudio.js')
+      .then(({ BGM_SRC }) => {
+        if (session.cancelled || music !== session) return;
+        const audio = new Audio(BGM_SRC);
+        audio.loop = true;
+        audio.preload = 'auto';
+        audio.volume = 0;
+        session.audio = audio;
+        audio.play().catch(() => {});
+        // Fade in so the song never jumps on the listener.
+        const target = () => songVolume(session.volume) * (session.ducked ? 0.22 : 1);
+        session.fadeTimer = window.setInterval(() => {
+          const goal = target();
+          const step = 0.02;
+          audio.volume = Math.abs(goal - audio.volume) <= step
+            ? goal
+            : audio.volume + Math.sign(goal - audio.volume) * step;
+          if (audio.volume === goal) {
+            window.clearInterval(session.fadeTimer);
+            session.fadeTimer = 0;
+          }
+        }, 50);
+      })
+      .catch(() => {});
+    return true;
+  }
+
+  if (!SCENES[id]) return false;
   const ac = audioContext();
   if (!ac) return false;
   const master = ac.createGain();
   master.gain.setValueAtTime(0, ac.currentTime);
   master.gain.linearRampToValueAtTime(volumeToGain(volume), ac.currentTime + 0.8);
   master.connect(ac.destination);
-  const session = { id, master, nodes: [], timers: [] };
+  const session = { id, master, nodes: [], timers: [], volume, ducked: false };
   music = session;
   SCENES[id](ac, session);
   return true;
 }
 
 export function setMusicVolume(volume) {
-  if (!music || !ctx) return;
-  music.master.gain.cancelScheduledValues(ctx.currentTime);
-  music.master.gain.linearRampToValueAtTime(volumeToGain(volume), ctx.currentTime + 0.15);
+  if (!music) return;
+  music.volume = volume;
+  if (music.audio) {
+    music.audio.volume = songVolume(volume) * (music.ducked ? 0.22 : 1);
+  } else if (music.master && ctx) {
+    music.master.gain.cancelScheduledValues(ctx.currentTime);
+    music.master.gain.linearRampToValueAtTime(
+      volumeToGain(volume) * (music.ducked ? 0.22 : 1),
+      ctx.currentTime + 0.15,
+    );
+  }
+}
+
+/** Dip the background music while the pour song plays, then bring it back. */
+export function duckMusic(ducked) {
+  if (!music) return;
+  music.ducked = ducked;
+  setMusicVolume(music.volume ?? 50);
 }
 
 export function stopMusic() {
   if (!music) return;
   const session = music;
   music = null;
-  session.timers.forEach((id) => window.clearInterval(id));
-  if (ctx) {
+  session.cancelled = true;
+  if (session.fadeTimer) window.clearInterval(session.fadeTimer);
+  if (session.audio) {
+    const audio = session.audio;
+    const fade = window.setInterval(() => {
+      audio.volume = Math.max(0, audio.volume - 0.04);
+      if (audio.volume <= 0) {
+        window.clearInterval(fade);
+        audio.pause();
+        audio.removeAttribute('src');
+      }
+    }, 40);
+    return;
+  }
+  (session.timers || []).forEach((id) => window.clearInterval(id));
+  if (ctx && session.master) {
     const now = ctx.currentTime;
     session.master.gain.cancelScheduledValues(now);
     session.master.gain.setValueAtTime(session.master.gain.value, now);
     session.master.gain.linearRampToValueAtTime(0, now + 0.35);
     window.setTimeout(() => {
-      session.nodes.forEach((node) => {
+      (session.nodes || []).forEach((node) => {
         try { node.stop(); } catch { /* already stopped */ }
         try { node.disconnect(); } catch { /* already gone */ }
       });
@@ -245,90 +406,60 @@ export function currentMusic() {
   return music ? music.id : 'silent';
 }
 
-/**
- * Sound for the ten-second kulhad pour animation, in sync with the picture:
- * a soft clink and kettle whistle as it appears, the stream pouring (the
- * pitch rises as the kulhad fills, like a bottle being filled), gentle
- * bubbles, a happy clink when the full kulhad stands alone, and a soft
- * whoosh as it drifts down out of the screen. All synthesized, kept gentle.
- */
-export function playChaiPour(muted) {
-  if (muted) return;
-  const ac = audioContext();
-  if (!ac) return;
-  const t0 = ac.currentTime;
-  const master = ac.createGain();
-  master.gain.value = 0.5;
-  master.connect(ac.destination);
+// ---------------------------------------------------------------------------
+// The pour song: "Baad mein chai thandi ho jati hai" over the animation.
+// The clip is about 11 seconds and the animation is exactly 10, so it is
+// time-fitted: playbackRate = duration / 10 (about 1.1x) with pitch
+// preserved — the whole line finishes exactly with the kulhad, nothing is
+// cut, and the voice does not turn chipmunk. A short fade in and out keeps
+// the edges soft, and the background music ducks underneath it.
+// ---------------------------------------------------------------------------
 
-  // Kettle and kulhad arrive.
-  tone({ freq: 2093, duration: 0.18, gain: 0.045, start: 0.05, destination: master});
-  tone({ freq: 1400, endFreq: 2050, duration: 0.7, gain: 0.02, start: 0.45, destination: master});
-  tone({ freq: 2050, endFreq: 1850, duration: 0.4, gain: 0.016, start: 1.1, destination: master});
+let pourSongPromise = null;
 
-  // The pour itself: filtered noise whose band rises as the kulhad fills.
-  const pourSource = ac.createBufferSource();
-  pourSource.buffer = noiseBuffer(ac, 2);
-  pourSource.loop = true;
-  const pourFilter = ac.createBiquadFilter();
-  pourFilter.type = 'bandpass';
-  pourFilter.Q.value = 1.1;
-  pourFilter.frequency.setValueAtTime(520, t0 + 1.4);
-  pourFilter.frequency.exponentialRampToValueAtTime(1650, t0 + 6.1);
-  const pourGain = ac.createGain();
-  pourGain.gain.setValueAtTime(0, t0 + 1.35);
-  pourGain.gain.linearRampToValueAtTime(0.11, t0 + 1.8);
-  pourGain.gain.setValueAtTime(0.11, t0 + 5.7);
-  pourGain.gain.linearRampToValueAtTime(0, t0 + 6.5);
-  pourSource.connect(pourFilter).connect(pourGain).connect(master);
-  pourSource.start(t0 + 1.35);
-  pourSource.stop(t0 + 6.6);
-
-  // A low, warm body under the stream so it sounds like liquid, not static.
-  const bodySource = ac.createBufferSource();
-  bodySource.buffer = noiseBuffer(ac, 2, true);
-  bodySource.loop = true;
-  const bodyFilter = ac.createBiquadFilter();
-  bodyFilter.type = 'lowpass';
-  bodyFilter.frequency.value = 420;
-  const bodyGain = ac.createGain();
-  bodyGain.gain.setValueAtTime(0, t0 + 1.4);
-  bodyGain.gain.linearRampToValueAtTime(0.05, t0 + 2);
-  bodyGain.gain.linearRampToValueAtTime(0, t0 + 6.45);
-  bodySource.connect(bodyFilter).connect(bodyGain).connect(master);
-  bodySource.start(t0 + 1.4);
-  bodySource.stop(t0 + 6.55);
-
-  // Bubbles rising in the kulhad while it fills.
-  for (let i = 0; i < 12; i += 1) {
-    tone({
-      freq: 320 + i * 46,
-      endFreq: 520 + i * 60,
-      duration: 0.09,
-      gain: 0.014,
-      start: 2 + i * 0.34, destination: master});
+export function loadPourSong() {
+  if (!pourSongPromise) {
+    pourSongPromise = import('./pourSongAudio.js')
+      .then(({ POUR_SONG_SRC }) => POUR_SONG_SRC)
+      .catch(() => null);
   }
-
-  // Full kulhad alone on screen: clink and a soft coin of satisfaction.
-  tone({ freq: 2093, duration: 0.22, gain: 0.05, start: 7.05, destination: master});
-  tone({ freq: 3136, duration: 0.16, gain: 0.03, start: 7.12, destination: master});
-  tone({ freq: 1568, type: 'triangle', duration: 0.1, gain: 0.04, start: 7.3, destination: master});
-  tone({ freq: 2093, type: 'triangle', duration: 0.26, gain: 0.04, start: 7.42, destination: master});
-
-  // Whoosh as the kulhad drifts down and out towards the viewer.
-  const whooshSource = ac.createBufferSource();
-  whooshSource.buffer = noiseBuffer(ac, 2);
-  whooshSource.loop = true;
-  const whooshFilter = ac.createBiquadFilter();
-  whooshFilter.type = 'lowpass';
-  whooshFilter.frequency.setValueAtTime(950, t0 + 8.2);
-  whooshFilter.frequency.exponentialRampToValueAtTime(260, t0 + 9.9);
-  const whooshGain = ac.createGain();
-  whooshGain.gain.setValueAtTime(0, t0 + 8.2);
-  whooshGain.gain.linearRampToValueAtTime(0.045, t0 + 8.9);
-  whooshGain.gain.linearRampToValueAtTime(0, t0 + 10);
-  whooshSource.connect(whooshFilter).connect(whooshGain).connect(master);
-  whooshSource.start(t0 + 8.2);
-  whooshSource.stop(t0 + 10.05);
+  return pourSongPromise;
 }
 
+export function playPourSong(src, muted, seconds = 10) {
+  if (muted || !src || typeof window === 'undefined') return () => {};
+  const audio = new Audio(src);
+  audio.preload = 'auto';
+  audio.volume = 0;
+  // Pitch stays natural while the 11-second clip fits the 10-second scene.
+  audio.preservesPitch = true;
+  audio.webkitPreservesPitch = true;
+  const fitRate = () => {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      audio.playbackRate = audio.duration / seconds;
+    }
+  };
+  audio.addEventListener('loadedmetadata', fitRate);
+  fitRate();
+
+  duckMusic(true);
+  const started = performance.now();
+  const fadeTimer = window.setInterval(() => {
+    const elapsed = (performance.now() - started) / 1000;
+    const fadeIn = Math.min(1, elapsed / 0.18);
+    const fadeOut = Math.min(1, Math.max(0, (seconds - elapsed) / 0.7));
+    audio.volume = 0.95 * Math.min(fadeIn, fadeOut);
+    if (elapsed >= seconds) window.clearInterval(fadeTimer);
+  }, 40);
+  audio.play().catch(() => {});
+
+  let stopped = false;
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    window.clearInterval(fadeTimer);
+    audio.pause();
+    audio.removeAttribute('src');
+    duckMusic(false);
+  };
+}

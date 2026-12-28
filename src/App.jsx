@@ -241,7 +241,7 @@ export default function App() {
       setMusicPlaying(false);
       return;
     }
-    const id = settings.music === 'silent' ? 'lofi-evening' : settings.music;
+    const id = settings.music === 'silent' ? 'meri-chai-ki-tapri' : settings.music;
     if (id !== settings.music) setSetting({ music: id });
     setMusicPlaying(startMusic(id, settings.musicVolume));
   };
@@ -736,7 +736,7 @@ export default function App() {
             <div>
               <label htmlFor="chai-music" className="text-sm font-semibold">Background music</label>
               <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>
-                Gentle stall ambience, made in your browser. It only plays when you ask.
+                Meri Chai Ki Tapri Pe on loop, or gentle stall ambience. It only plays when you ask.
               </p>
               <div className="mt-2 flex gap-2">
                 <select
