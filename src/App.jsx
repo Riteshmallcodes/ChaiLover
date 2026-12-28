@@ -67,8 +67,9 @@ export default function App() {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [receiptUrl, setReceiptUrl] = useState(null);
   const [receiptPhoto, setReceiptPhoto] = useState(null);
-  // One of twenty built-in receipt designs, chosen at random for every
-  // new receipt. The user never has to pick or customise anything.
+  // One of twenty built-in designs for no-photo receipts, chosen at random
+  // for every new receipt. With a photo the receipt is always the Cinema
+  // Gradient design. The user never has to pick or customise anything.
   const [receiptDesign, setReceiptDesign] = useState(() => pickRandomDesign());
   const receiptUrlRef = useRef(null);
   const [toast, setToast] = useState('');
@@ -900,7 +901,7 @@ export default function App() {
             />
             <Faq
               q="What happens to my photo?"
-              a="After each chai, a small camera opens so you can put your photo on the receipt card. The photo is processed only in your browser and never uploaded anywhere. Close the camera and the receipt is made without a photo. Every receipt takes one of twenty designs at random."
+              a="After each chai, a small camera opens so you can put your photo on the receipt card — the photo fills the whole card behind the receipt. It is processed only in your browser and never uploaded anywhere. Close the camera and the receipt is made without a photo, in one of twenty designs chosen at random."
             />
           </div>
         </section>

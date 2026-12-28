@@ -11,8 +11,8 @@
 - **One-tap counter with a 15-cup daily limit** — a big `+1 Chai` button, four chai types counted separately, and a hard stop at 15 cups so the fun never turns into a sleepless night
 - **Daily titles and goal** — from *Just Started* to *Chai Legend*, with a progress bar towards your own daily goal
 - **Health view** — estimated caffeine, sugar and calories for today based on your cup size and sugar choice, plus what 1–2, 3–4, 5–7 and 8+ cups generally do to sleep, stomach, heart and hydration, with a "You are here" marker
-- **Shareable receipt image** — a clean receipt-card PNG (1080px wide) with your name, cups, total, title and streak; share it straight to WhatsApp or Instagram, or download it. Every receipt takes one of twenty built-in designs at random
-- **Photo on your receipt** — after each chai a small camera opens; take a photo with your chai or pick one from the gallery, and it is cut out and placed on the receipt card, all in your browser. The photo is never uploaded, and closing the camera makes the receipt without a photo
+- **Shareable receipt image** — a clean receipt-card PNG (1080px wide) with your name, cups, total, title and streak; share it straight to WhatsApp or Instagram, or download it. Receipts without a photo take one of twenty built-in designs at random
+- **Photo on your receipt** — after each chai a small camera opens; take a photo with your chai or pick one from the gallery, and it fills the whole receipt card behind a cinema-style gradient, all in your browser. The photo is never uploaded, and closing the camera makes the receipt without a photo
 - **Customize** — your name, daily goal, price per chai, sugar level, cup size, tap sounds, theme, and background music
 - **Background ambience** — five options (Silent, Rainy Tapri, Morning Raga, Lo-fi Evening, Street Sounds) synthesized with WebAudio, no audio files, with volume control; it only plays when you ask
 - **Animated tapri scene** — brass kettle on a blue flame, steaming clay kulhad, string lights, rain and evening modes, drawn on canvas at 60fps with no image assets

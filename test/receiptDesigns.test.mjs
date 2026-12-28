@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RECEIPT_DESIGNS, pickRandomDesign, designById } from '../src/lib/receiptDesigns.js';
-import { coverCrop, fitWithin, removeBackground } from '../src/lib/photoCutout.js';
+import { coverCrop } from '../src/lib/photoCutout.js';
+import { cinemaReceiptLayout, PHOTO_RECEIPT_WIDTH, PHOTO_RECEIPT_HEIGHT } from '../src/lib/receiptImage.js';
 
 test('there are exactly twenty receipt designs, all complete', () => {
   assert.equal(RECEIPT_DESIGNS.length, 20);
@@ -31,66 +32,38 @@ test('random design never repeats the previous one and covers all twenty', () =>
   assert.equal(designById('no-such-design').id, RECEIPT_DESIGNS[0].id);
 });
 
-test('portrait and landscape photos fit the same fixed frame box', () => {
-  const box = { w: 490, h: 396 };
-  const portrait = fitWithin(0.5, box.w, box.h);
-  const landscape = fitWithin(1.8, box.w, box.h);
-  const square = fitWithin(1, box.w, box.h);
-  [portrait, landscape, square].forEach((fit) => {
-    assert.ok(fit.w <= box.w + 0.001);
-    assert.ok(fit.h <= box.h + 0.001);
+test('photo receipt is always 1080x1526, whatever the rows', () => {
+  assert.equal(PHOTO_RECEIPT_WIDTH, 1080);
+  assert.equal(PHOTO_RECEIPT_HEIGHT, 1526);
+  [0, 1, 2, 3, 4].forEach((n) => {
+    const layout = cinemaReceiptLayout(n);
+    assert.equal(layout.width, 1080);
+    assert.equal(layout.height, 1526);
+    assert.equal(layout.rowYs.length, Math.max(1, n));
+    // Text block stays on the card and in order, face area stays clear.
+    assert.ok(layout.dailyY > 560, 'daily label below the face area');
+    assert.ok(layout.dailyY < layout.nameY);
+    assert.ok(layout.nameY < layout.rowsTopDashedY);
+    assert.ok(layout.rowYs[layout.rowYs.length - 1] < layout.rowsBottomDashedY);
+    assert.ok(layout.rowsBottomDashedY < layout.totalY);
+    assert.ok(layout.totalY < layout.badgeY);
+    assert.ok(layout.badgeY < layout.moodY);
+    assert.ok(layout.urlY < layout.height - 30);
   });
-  // Portrait is height-bound, landscape is width-bound: same box either way.
-  assert.equal(portrait.h, box.h);
-  assert.equal(landscape.w, box.w);
 });
 
-test('cover crop keeps the top of a portrait photo', () => {
-  const crop = coverCrop(600, 1200, 490, 396);
-  assert.ok(crop.sy < 1200 * 0.2, 'crop starts near the top, face stays in');
-  assert.ok(Math.abs(crop.sw / crop.sh - 490 / 396) < 0.001);
-  const wide = coverCrop(1600, 900, 490, 396);
-  assert.ok(Math.abs(wide.sw / wide.sh - 490 / 396) < 0.001);
-});
-
-test('background flood-fill lifts a plain backdrop and keeps the subject', () => {
-  const width = 60;
-  const height = 80;
-  const data = new Uint8ClampedArray(width * height * 4);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const i = (y * width + x) * 4;
-      // Subject touches the bottom edge, like a real selfie.
-      const subject = x > 18 && x < 42 && y > 14;
-      // Wall with a gentle gradient behind a dark subject.
-      data[i] = subject ? 60 : 225 - y;
-      data[i + 1] = subject ? 40 : 215 - y;
-      data[i + 2] = subject ? 90 : 195 - y;
-      data[i + 3] = 255;
-    }
-  }
-  const fraction = removeBackground({ data, width, height });
-  assert.ok(fraction > 0.3 && fraction < 0.84);
-  const cornerAlpha = data[3];
-  const subjectAlpha = data[(40 * width + 30) * 4 + 3];
-  assert.equal(cornerAlpha, 0);
-  assert.equal(subjectAlpha, 255);
-});
-
-test('background removal refuses a busy photo instead of eating it', () => {
-  const width = 40;
-  const height = 40;
-  const data = new Uint8ClampedArray(width * height * 4);
-  for (let p = 0; p < width * height; p += 1) {
-    // Checkerboard: no flood can spread, so nothing should be removed.
-    const x = p % width;
-    const y = Math.floor(p / width);
-    const dark = (x + y) % 2 === 0;
-    data[p * 4] = dark ? 10 : 245;
-    data[p * 4 + 1] = dark ? 10 : 245;
-    data[p * 4 + 2] = dark ? 10 : 245;
-    data[p * 4 + 3] = 255;
-  }
-  assert.equal(removeBackground({ data, width, height }), 0);
-  assert.equal(data[3], 255);
+test('cover crop fills the whole card and keeps the face in', () => {
+  const card = { w: PHOTO_RECEIPT_WIDTH, h: PHOTO_RECEIPT_HEIGHT };
+  // Tall portrait: cropped from the upper part, face stays in.
+  const portrait = coverCrop(900, 1600, card.w, card.h);
+  assert.ok(portrait.sy < 1600 * 0.2, 'crop starts near the top, face stays in');
+  assert.ok(Math.abs(portrait.sw / portrait.sh - card.w / card.h) < 0.001);
+  // Landscape: full height used, sides cropped from the centre.
+  const wide = coverCrop(1600, 900, card.w, card.h);
+  assert.equal(wide.sh, 900);
+  assert.ok(Math.abs(wide.sw / wide.sh - card.w / card.h) < 0.001);
+  assert.ok(Math.abs(wide.sx - (1600 - wide.sw) / 2) < 0.001);
+  // Square selfie also fills the card.
+  const square = coverCrop(1000, 1000, card.w, card.h);
+  assert.ok(Math.abs(square.sw / square.sh - card.w / card.h) < 0.001);
 });

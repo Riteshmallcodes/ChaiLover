@@ -1,15 +1,20 @@
 // Draws the daily receipt as a shareable PNG on a canvas.
 // 1080px wide so it stays sharp on WhatsApp and Instagram.
-// Every receipt takes one of twenty built-in designs at random (see
-// receiptDesigns.js) and, when the user adds a photo, the cut-out photo
-// sits in the design's frame. The card size is fixed by the layout alone —
-// a portrait photo and a landscape photo give the same size receipt,
-// because the photo is always fitted into the same fixed frame box.
+// With a photo, the receipt is always the Cinema Gradient design: the
+// photo fills the whole card behind a black gradient that rises from the
+// bottom, and the receipt text sits straight on the photo. The photo is
+// never cut out and its background is never removed. The card is always
+// 1080x1526 — a portrait photo and a landscape photo give the same size
+// receipt, because the photo is cover-cropped to the fixed card.
+// Without a photo, the receipt takes one of twenty built-in designs at
+// random (see receiptDesigns.js) on torn paper.
 
 import { designById } from './receiptDesigns.js';
-import { coverCrop, fitWithin } from './photoCutout.js';
+import { coverCrop } from './photoCutout.js';
 
 const W = 1080;
+export const PHOTO_RECEIPT_WIDTH = 1080;
+export const PHOTO_RECEIPT_HEIGHT = 1526;
 
 function roundedRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -133,120 +138,171 @@ function drawPattern(ctx, pattern, w, h, color) {
   ctx.restore();
 }
 
-function framePath(ctx, shape, x, y, w, h) {
-  ctx.beginPath();
-  if (shape === 'circle' || shape === 'oval') {
-    ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
-  } else if (shape === 'arch') {
-    const r = w / 2;
-    ctx.moveTo(x, y + h);
-    ctx.lineTo(x, y + r);
-    ctx.arc(x + r, y + r, r, Math.PI, 0);
-    ctx.lineTo(x + w, y + h);
-    ctx.closePath();
-  } else if (shape === 'hex') {
-    const pts = [[0.5, 0], [1, 0.22], [1, 0.78], [0.5, 1], [0, 0.78], [0, 0.22]];
-    pts.forEach(([px, py], i) => {
-      if (i === 0) ctx.moveTo(x + px * w, y + py * h);
-      else ctx.lineTo(x + px * w, y + py * h);
-    });
-    ctx.closePath();
-  } else if (shape === 'blob') {
-    ctx.moveTo(x + w * 0.5, y);
-    ctx.bezierCurveTo(x + w * 0.95, y + h * 0.02, x + w, y + h * 0.45, x + w * 0.9, y + h * 0.78);
-    ctx.bezierCurveTo(x + w * 0.8, y + h * 1.02, x + w * 0.3, y + h, x + w * 0.14, y + h * 0.86);
-    ctx.bezierCurveTo(x - w * 0.02, y + h * 0.68, x + w * 0.02, y + h * 0.3, x + w * 0.2, y + h * 0.12);
-    ctx.bezierCurveTo(x + w * 0.3, y + h * 0.02, x + w * 0.4, y, x + w * 0.5, y);
-    ctx.closePath();
-  } else if (shape === 'ticket') {
-    const r = 26;
-    const notch = 22;
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.arcTo(x + w, y, x + w, y + r, r);
-    ctx.lineTo(x + w, y + h / 2 - notch);
-    ctx.arc(x + w, y + h / 2, notch, -Math.PI / 2, Math.PI / 2, true);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-    ctx.lineTo(x + r, y + h);
-    ctx.arcTo(x, y + h, x, y + h - r, r);
-    ctx.lineTo(x, y + h / 2 + notch);
-    ctx.arc(x, y + h / 2, notch, Math.PI / 2, Math.PI * 1.5, true);
-    ctx.lineTo(x, y + r);
-    ctx.arcTo(x, y, x + r, y, r);
-    ctx.closePath();
-  } else {
-    // rounded / squircle
-    const r = shape === 'squircle' ? Math.min(w, h) * 0.32 : 36;
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
+/**
+ * Layout of the Cinema Gradient photo receipt. The card size is fixed;
+ * more chai rows only move the text block up and tighten the row spacing,
+ * so the receipt is 1080x1526 whatever the photo shape or row count.
+ */
+export function cinemaReceiptLayout(rowCount) {
+  const n = Math.max(1, Math.min(4, rowCount || 1));
+  const rowHeight = n <= 1 ? 74 : n === 2 ? 66 : 58;
+  const badgeY = 1250;
+  const totalY = 1160;
+  const rowsBottomDashedY = 1096;
+  const lastRowY = rowsBottomDashedY - 64;
+  const rowYs = Array.from({ length: n }, (_, i) => lastRowY - (n - 1 - i) * rowHeight);
+  const rowsTopDashedY = rowYs[0] - 60;
+  const nameY = rowsTopDashedY - 54;
+  const dailyY = nameY - 66;
+  return {
+    width: PHOTO_RECEIPT_WIDTH,
+    height: PHOTO_RECEIPT_HEIGHT,
+    rowHeight,
+    rowYs,
+    dailyY,
+    nameY,
+    rowsTopDashedY,
+    rowsBottomDashedY,
+    totalY,
+    badgeY,
+    moodY: 1352,
+    footerDashedY: 1404,
+    urlY: 1460,
+  };
 }
 
-// Photo box per layout. The box is fixed for the design, so the receipt
-// height never depends on the photo's own shape.
-function photoBox(layout, paperX, paperW, paperY) {
-  if (layout === 'banner') return { x: paperX + 56, y: paperY + 44, w: paperW - 112, h: 372 };
-  if (layout === 'badge') return { x: W / 2 - 185, y: paperY + 40, w: 370, h: 386 };
-  if (layout === 'side') return { x: paperX + 64, y: paperY + 40, w: 392, h: 396 };
-  return { x: W / 2 - 245, y: paperY + 40, w: 490, h: 396 }; // hero
-}
-
-function drawPhoto(ctx, photo, design, box) {
-  const { x, y, w, h } = box;
-  // Soft design-coloured shape behind the photo, a little larger than the
-  // frame, so a transparent cut-out sits on the card instead of floating.
+function cinemaText(ctx, text, x, y) {
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.28)';
-  ctx.shadowBlur = 34;
-  ctx.shadowOffsetY = 12;
-  framePath(ctx, design.frame, x - 10, y - 10, w + 20, h + 20);
-  const grad = ctx.createLinearGradient(x, y, x + w, y + h);
-  grad.addColorStop(0, design.badge);
-  grad.addColorStop(1, design.accent2);
-  ctx.globalAlpha = 0.55;
+  ctx.shadowColor = 'rgba(0,0,0,0.55)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 2;
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+// Cinema Gradient: photo behind the whole receipt, black gradient rising
+// from the bottom, receipt text straight on the photo.
+function drawCinemaReceipt(ctx, data, rows) {
+  const H = PHOTO_RECEIPT_HEIGHT;
+  const photo = data.photo;
+  const layout = cinemaReceiptLayout(rows.length);
+  const contentX = 110;
+  const contentW = W - contentX * 2;
+  const amber = '#f5a623';
+  const cream = 'rgba(255,242,222,0.92)';
+
+  // The photo, exactly as taken, filling the whole card. Cover-crop is
+  // biased to the top of portrait photos so the face stays in the clear
+  // upper half, above the gradient and the text.
+  ctx.fillStyle = '#17110b';
+  ctx.fillRect(0, 0, W, H);
+  const crop = coverCrop(photo.width, photo.height, W, H);
+  ctx.drawImage(photo.image, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, W, H);
+
+  // Black gradient from the bottom. It starts above the text block (higher
+  // when there are more rows) and is near-solid where the text sits, so
+  // every line stays readable on any photo.
+  const gradTop = Math.max(0, layout.dailyY - 190);
+  const grad = ctx.createLinearGradient(0, gradTop, 0, H);
+  grad.addColorStop(0, 'rgba(5,3,2,0)');
+  grad.addColorStop(0.38, 'rgba(5,3,2,0.55)');
+  grad.addColorStop(0.68, 'rgba(5,3,2,0.88)');
+  grad.addColorStop(1, 'rgba(5,3,2,0.97)');
   ctx.fillStyle = grad;
+  ctx.fillRect(0, gradTop, W, H - gradTop);
+  // A whisper of shade at the very top so the brand pill always reads.
+  const topGrad = ctx.createLinearGradient(0, 0, 0, 190);
+  topGrad.addColorStop(0, 'rgba(5,3,2,0.34)');
+  topGrad.addColorStop(1, 'rgba(5,3,2,0)');
+  ctx.fillStyle = topGrad;
+  ctx.fillRect(0, 0, W, 190);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Brand pill, top-left.
+  ctx.font = '800 40px Sora, Inter, sans-serif';
+  const pillText = 'CHAI LOVER';
+  const pillW = ctx.measureText(pillText).width + 92;
+  roundedRect(ctx, 48, 44, pillW, 78, 39);
+  ctx.fillStyle = 'rgba(12,9,6,0.88)';
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(pillText, 48 + pillW / 2, 85);
+
+  // Receipt text on the gradient.
+  ctx.fillStyle = amber;
+  ctx.font = '800 40px Sora, Inter, sans-serif';
+  try { ctx.letterSpacing = '14px'; } catch { /* older canvas: plain text */ }
+  cinemaText(ctx, 'DAILY RECEIPT', W / 2 + 7, layout.dailyY);
+  try { ctx.letterSpacing = '0px'; } catch { /* ignore */ }
+
+  ctx.fillStyle = cream;
+  ctx.font = '500 38px Inter, sans-serif';
+  const who = data.name ? `${data.name}  ·  ${data.dateLabel}` : data.dateLabel;
+  cinemaText(ctx, who, W / 2, layout.nameY);
+
+  dashedLine(ctx, contentX, contentX + contentW, layout.rowsTopDashedY, cream);
+
+  const rowFont = rows.length > 2 ? 38 : 42;
+  ctx.font = `600 ${rowFont}px Inter, sans-serif`;
+  if (rows.length === 0) {
+    ctx.fillStyle = cream;
+    cinemaText(ctx, 'No chai yet today', W / 2, layout.rowYs[0]);
+  } else {
+    rows.forEach((row, i) => {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffffff';
+      cinemaText(ctx, `${row.label} x ${row.count}`, contentX, layout.rowYs[i]);
+      ctx.textAlign = 'right';
+      cinemaText(ctx, `Rs ${row.amount}`, contentX + contentW, layout.rowYs[i]);
+    });
+  }
+
+  dashedLine(ctx, contentX, contentX + contentW, layout.rowsBottomDashedY, cream);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 54px Inter, sans-serif';
+  cinemaText(ctx, `Total · ${data.total} chai`, contentX, layout.totalY);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = amber;
+  cinemaText(ctx, `Rs ${data.totalAmount}`, contentX + contentW, layout.totalY);
+
+  const badgeText = data.title || '';
+  ctx.font = '800 44px Sora, Inter, sans-serif';
+  const badgeW = Math.min(contentW, ctx.measureText(badgeText).width + 120);
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.4)';
+  ctx.shadowBlur = 22;
+  ctx.shadowOffsetY = 8;
+  roundedRect(ctx, W / 2 - badgeW / 2, layout.badgeY - 44, badgeW, 88, 44);
+  ctx.fillStyle = amber;
   ctx.fill();
   ctx.restore();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#2a1a05';
+  ctx.fillText(badgeText, W / 2, layout.badgeY + 2);
 
-  ctx.save();
-  if (photo.cutout) {
-    // Whole person, fitted inside the fixed box whatever the aspect is.
-    const fit = fitWithin(photo.aspect, w, h);
-    const dx = x + (w - fit.w) / 2;
-    const dy = y + (h - fit.h); // feet on the frame's base line
-    ctx.shadowColor = 'rgba(0,0,0,0.3)';
-    ctx.shadowBlur = 22;
-    ctx.shadowOffsetY = 8;
-    ctx.drawImage(photo.image, dx, dy, fit.w, fit.h);
-  } else {
-    // Background could not be lifted: cover-crop inside the frame shape,
-    // biased to the top so faces stay in.
-    framePath(ctx, design.frame, x, y, w, h);
-    ctx.clip();
-    const crop = coverCrop(photo.width, photo.height, w, h);
-    ctx.drawImage(photo.image, crop.sx, crop.sy, crop.sw, crop.sh, x, y, w, h);
+  ctx.fillStyle = '#ffffff';
+  const facts = [
+    `Mood: ${data.mood}`,
+    data.streakDays > 0 ? `${data.streakDays}-day streak` : 'Streak starts today',
+    data.goal ? `Goal: ${data.goal} cups` : null,
+  ].filter(Boolean);
+  const factsText = facts.join('   ·   ');
+  let factsSize = 40;
+  ctx.font = `600 ${factsSize}px Inter, sans-serif`;
+  while (ctx.measureText(factsText).width > contentW && factsSize > 26) {
+    factsSize -= 2;
+    ctx.font = `600 ${factsSize}px Inter, sans-serif`;
   }
-  ctx.restore();
+  cinemaText(ctx, factsText, W / 2, layout.moodY);
 
-  // Frame outline on top, hiding any rough cut edge.
-  ctx.save();
-  framePath(ctx, design.frame, x, y, w, h);
-  ctx.strokeStyle = design.accent;
-  ctx.lineWidth = 6;
-  ctx.stroke();
-  framePath(ctx, design.frame, x - 16, y - 16, w + 32, h + 32);
-  ctx.strokeStyle = design.accent2;
-  ctx.globalAlpha = 0.5;
-  ctx.lineWidth = 3;
-  ctx.setLineDash([4, 14]);
-  ctx.lineCap = 'round';
-  ctx.stroke();
-  ctx.restore();
+  dashedLine(ctx, contentX, contentX + contentW, layout.footerDashedY, cream);
+  ctx.fillStyle = amber;
+  ctx.font = '700 40px Inter, sans-serif';
+  cinemaText(ctx, 'riteshmallcodes.github.io/ChaiLover', W / 2, layout.urlY);
 }
 
 function drawKulhad(ctx, cx, cy, scale, design) {
@@ -299,9 +355,11 @@ function drawKulhad(ctx, cx, cy, scale, design) {
  * Build the receipt PNG.
  * data: { name, dateLabel, rows: [{label, count, amount}], total,
  *         totalAmount, title, mood, streakDays, goal,
- *         design (id or design object), photo (processed photo or null) }
- * Returns a Promise<Blob>. Height depends only on the row count and
- * whether a photo is present — never on the photo's aspect.
+ *         design (id or design object, no-photo receipts only),
+ *         photo (processed photo or null) }
+ * Returns a Promise<Blob>. With a photo the card is always the fixed
+ * 1080x1526 Cinema Gradient design; without one, height depends only on
+ * the row count.
  */
 export function createReceiptImage(data) {
   const design = typeof data.design === 'string' || !data.design
@@ -309,12 +367,26 @@ export function createReceiptImage(data) {
     : data.design;
   const photo = data.photo || null;
   const rows = (data.rows || []).filter((r) => r.count > 0);
+
+  if (photo) {
+    const canvas = document.createElement('canvas');
+    canvas.width = PHOTO_RECEIPT_WIDTH;
+    canvas.height = PHOTO_RECEIPT_HEIGHT;
+    drawCinemaReceipt(canvas.getContext('2d'), data, rows);
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('Could not create the receipt image.'));
+      }, 'image/png');
+    });
+  }
+
   const rowHeight = 74;
   const paperX = 90;
   const paperW = W - paperX * 2;
   const contentX = paperX + 70;
   const contentW = paperW - 140;
-  const headerH = photo ? 612 : 430;
+  const headerH = 430;
   const rowsH = Math.max(1, rows.length) * rowHeight;
   const footerH = 660;
   const paperH = headerH + rowsH + footerH;
@@ -349,27 +421,13 @@ export function createReceiptImage(data) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  if (photo) {
-    const box = photoBox(design.layout, paperX, paperW, paperY);
-    drawPhoto(ctx, photo, design, box);
-    if (design.layout === 'side') {
-      drawKulhad(ctx, paperX + paperW - 205, paperY + 250, 1.05, design);
-    }
-    ctx.fillStyle = design.ink;
-    ctx.font = '800 72px Sora, Inter, sans-serif';
-    ctx.fillText('CHAI LOVER', W / 2, paperY + 512);
-    ctx.fillStyle = design.accent;
-    ctx.font = '700 34px Inter, sans-serif';
-    ctx.fillText('DAILY RECEIPT', W / 2, paperY + 566);
-  } else {
-    drawKulhad(ctx, W / 2, paperY + 196, 0.92, design);
-    ctx.fillStyle = design.ink;
-    ctx.font = '800 76px Sora, Inter, sans-serif';
-    ctx.fillText('CHAI LOVER', W / 2, paperY + 330);
-    ctx.fillStyle = design.accent;
-    ctx.font = '700 34px Inter, sans-serif';
-    ctx.fillText('DAILY RECEIPT', W / 2, paperY + 386);
-  }
+  drawKulhad(ctx, W / 2, paperY + 196, 0.92, design);
+  ctx.fillStyle = design.ink;
+  ctx.font = '800 76px Sora, Inter, sans-serif';
+  ctx.fillText('CHAI LOVER', W / 2, paperY + 330);
+  ctx.fillStyle = design.accent;
+  ctx.font = '700 34px Inter, sans-serif';
+  ctx.fillText('DAILY RECEIPT', W / 2, paperY + 386);
 
   let y = paperY + headerH + 26;
   ctx.fillStyle = design.muted;
