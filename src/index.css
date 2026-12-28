@@ -493,3 +493,226 @@ input[type='range'] {
   .claim-liquid { height: 62%; }
   .claim-steam i { opacity: .5; }
 }
+
+/* --- 10s transfer scene after an accepted claim -------------------------
+   Kulhad -> coin rises -> glowing arrow + phone -> glass bank hold ->
+   fade -> tiny final card. Transform/opacity only, for 60fps. */
+.transfer-overlay {
+  align-items: center; cursor: pointer; animation: none;
+  background: radial-gradient(120% 90% at 50% 0%, rgba(240,168,50,.34), rgba(34,26,18,.52) 74%);
+  backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
+}
+.transfer-stage {
+  position: relative; width: min(92vw, 360px); height: min(78vh, 540px);
+  border-radius: 52px; overflow: hidden;
+  background:
+    radial-gradient(90% 46% at 50% 0%, rgba(247,192,92,.4), transparent 62%),
+    linear-gradient(170deg, rgba(255,253,248,.9), rgba(251,238,211,.82) 60%, rgba(255,253,248,.88));
+  border: 1.5px solid rgba(255,255,255,.85);
+  box-shadow: 0 34px 80px rgba(60,32,8,.42), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -24px 44px rgba(240,168,50,.16);
+  backdrop-filter: blur(22px) saturate(1.35); -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  animation: transfer-stage-out 10s ease both;
+}
+@keyframes transfer-stage-out {
+  0%, 88% { opacity: 1; }
+  97%, 100% { opacity: 0; transform: scale(.97); }
+}
+.transfer-glow {
+  position: absolute; left: 50%; top: 46%; width: 340px; height: 340px;
+  transform: translate(-50%,-50%); border-radius: 999px; pointer-events: none;
+  background: radial-gradient(circle, rgba(247,192,92,.5), rgba(240,168,50,.16) 45%, transparent 70%);
+  animation: transfer-glow-pulse 10s ease-in-out both;
+}
+@keyframes transfer-glow-pulse {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(.6); }
+  18% { opacity: 1; }
+  55% { opacity: .8; transform: translate(-50%,-58%) scale(1.05); }
+  74% { opacity: 1; transform: translate(-50%,-66%) scale(1.18); }
+  100% { opacity: 0; }
+}
+.transfer-rays {
+  position: absolute; left: 50%; bottom: 6%; width: 280px; height: 280px;
+  transform: translateX(-50%); border-radius: 999px; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(255,233,173,.35) 0 6deg, transparent 6deg 18deg);
+  -webkit-mask-image: radial-gradient(circle, #000 0 34%, transparent 68%);
+  mask-image: radial-gradient(circle, #000 0 34%, transparent 68%);
+  animation: transfer-rays-spin 10s linear both;
+}
+@keyframes transfer-rays-spin {
+  0% { opacity: 0; transform: translateX(-50%) rotate(0deg) scale(.7); }
+  16% { opacity: .9; }
+  45% { opacity: .45; }
+  72% { opacity: .8; }
+  100% { opacity: 0; transform: translateX(-50%) rotate(120deg) scale(1.05); }
+}
+.transfer-sparks i:nth-child(7){left:44%;top:52%;animation-delay:.9s}
+.transfer-sparks i:nth-child(8){right:38%;top:64%;animation-delay:1.8s;background:#5fae6e;box-shadow:0 0 12px 3px rgba(95,174,110,.7)}
+
+.transfer-bank {
+  position: absolute; left: 50%; top: 0; width: 132px;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 14px 26px rgba(90,50,15,.35));
+  animation: transfer-bank-in 10s cubic-bezier(.22,1.2,.36,1) both;
+}
+.transfer-bank-svg { width: 100%; display: block; }
+@keyframes transfer-bank-in {
+  0%, 34% { opacity: 0; transform: translateX(-50%) translateY(-34px) scale(.85); }
+  48% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  70% { transform: translateX(-50%) translateY(0) scale(1); }
+  74% { transform: translateX(-50%) translateY(2px) scale(1.07); }
+  80%, 100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+.transfer-ring {
+  position: absolute; left: 50%; top: 46%; width: 120px; height: 120px;
+  transform: translate(-50%,-50%); border-radius: 999px;
+  border: 3px solid rgba(95,174,110,.85); opacity: 0; pointer-events: none;
+  animation: transfer-ring-pulse 10s ease-out both;
+}
+.transfer-ring-2 { animation-delay: .35s; border-color: rgba(247,192,92,.9); }
+@keyframes transfer-ring-pulse {
+  0%, 70% { opacity: 0; transform: translate(-50%,-50%) scale(.45); }
+  74% { opacity: .95; }
+  86%, 100% { opacity: 0; transform: translate(-50%,-50%) scale(1.75); }
+}
+
+.transfer-arrow {
+  position: absolute; left: 50%; top: 12%; width: 300px; height: 72%;
+  transform: translateX(-50%); overflow: visible; pointer-events: none;
+  filter: drop-shadow(0 0 7px rgba(247,192,92,.85));
+}
+.transfer-arrow-path {
+  stroke-dasharray: 2 14;
+  animation: transfer-arrow-draw 10s ease-in-out both;
+}
+@keyframes transfer-arrow-draw {
+  0%, 14% { opacity: 0; stroke-dashoffset: 90; }
+  26% { opacity: 1; }
+  62% { opacity: 1; stroke-dashoffset: -160; }
+  76%, 100% { opacity: .25; stroke-dashoffset: -220; }
+}
+.transfer-arrow-head { opacity: 0; animation: transfer-arrow-head-in 10s ease both; }
+@keyframes transfer-arrow-head-in {
+  0%, 52% { opacity: 0; transform: translateY(14px); }
+  64%, 100% { opacity: 1; transform: translateY(0); }
+}
+
+.transfer-phone {
+  position: absolute; right: 4%; bottom: 16%; width: 52px;
+  filter: drop-shadow(0 12px 22px rgba(90,50,15,.35));
+  animation: transfer-phone-rise 10s cubic-bezier(.3,.7,.3,1) both;
+}
+.transfer-phone-svg { width: 100%; display: block; }
+@keyframes transfer-phone-rise {
+  0%, 22% { opacity: 0; transform: translateY(70px) rotate(7deg); }
+  36% { opacity: 1; }
+  62% { opacity: 1; transform: translateY(-190px) rotate(-3deg); }
+  74% { transform: translateY(-206px) rotate(0deg) scale(1.05); }
+  84%, 100% { opacity: 1; transform: translateY(-198px) rotate(0deg); }
+}
+.transfer-tick {
+  position: absolute; right: -13px; top: -13px; width: 30px; height: 30px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 999px; background: #3f8a4f; color: #fff;
+  font-size: 17px; font-weight: 900;
+  box-shadow: 0 0 0 4px rgba(95,174,110,.3), 0 8px 18px rgba(47,107,60,.45);
+  animation: transfer-tick-pop 10s cubic-bezier(.22,1.6,.36,1) both;
+}
+@keyframes transfer-tick-pop {
+  0%, 72% { opacity: 0; transform: scale(.3); }
+  78%, 100% { opacity: 1; transform: scale(1); }
+}
+
+.transfer-coin {
+  position: absolute; left: 50%; bottom: 15%; z-index: 4;
+  width: 74px; height: 74px; margin-left: -37px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+  background: radial-gradient(circle at 32% 28%, #fff3c4, #f7c05c 42%, #d99a2b 76%, #a87324);
+  border: 2.5px solid #a87324;
+  box-shadow: 0 16px 34px rgba(169,115,36,.55), 0 0 34px rgba(247,192,92,.8), inset 0 0 0 5px rgba(255,240,200,.6);
+  color: #5d3d05; font-family: Sora, Inter, sans-serif; font-weight: 800; font-size: 24px;
+  animation: transfer-coin-journey 10s cubic-bezier(.3,.65,.3,1) both;
+}
+.transfer-coin-shine {
+  position: absolute; top: -30%; left: -70%; width: 45%; height: 170%;
+  transform: rotate(24deg);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.85), transparent);
+  animation: transfer-coin-shine 2.2s ease-in-out infinite;
+}
+@keyframes transfer-coin-shine {
+  0%, 55% { left: -70%; }
+  85%, 100% { left: 130%; }
+}
+@keyframes transfer-coin-journey {
+  0% { opacity: 0; transform: translateY(46px) scale(.45) rotate(-18deg); }
+  9% { opacity: 1; transform: translateY(6px) scale(1.08) rotate(5deg); }
+  16% { transform: translate(-8px,-34px) scale(1) rotate(-4deg); }
+  30% { transform: translate(-38px,-118px) scale(1.02) rotate(6deg); }
+  46% { transform: translate(26px,-212px) scale(1) rotate(-6deg); }
+  60% { transform: translate(-4px,-300px) scale(1.03) rotate(4deg); }
+  70% { opacity: 1; transform: translate(0,-356px) scale(1) rotate(0deg); }
+  76% { opacity: 1; transform: translate(0,-362px) scale(.82) rotate(0deg); }
+  82%, 100% { opacity: 0; transform: translate(0,-366px) scale(.35) rotate(0deg); }
+}
+@media (max-height: 640px) {
+  .transfer-coin { bottom: 12%; }
+  @keyframes transfer-coin-journey {
+    0% { opacity: 0; transform: translateY(40px) scale(.45) rotate(-18deg); }
+    9% { opacity: 1; transform: translateY(4px) scale(1.05) rotate(5deg); }
+    18% { transform: translate(-6px,-26px) scale(1) rotate(-4deg); }
+    34% { transform: translate(-30px,-92px) scale(1) rotate(6deg); }
+    50% { transform: translate(20px,-164px) scale(1) rotate(-5deg); }
+    64% { transform: translate(-2px,-232px) scale(1) rotate(3deg); }
+    74% { opacity: 1; transform: translate(0,-272px) scale(.95); }
+    82%, 100% { opacity: 0; transform: translate(0,-280px) scale(.35); }
+  }
+}
+
+.transfer-kulhad {
+  position: absolute; left: 50%; bottom: 0; width: 148px;
+  transform: translateX(-50%);
+  animation: transfer-kulhad-life 10s ease-in-out both;
+}
+.transfer-kulhad-svg { width: 100%; display: block; }
+.transfer-steam { top: -34px; }
+@keyframes transfer-kulhad-life {
+  0% { opacity: 0; transform: translateX(-50%) translateY(36px) scale(.92); }
+  8% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  14% { transform: translateX(-50%) translateY(-4px) rotate(-1.4deg); }
+  22% { transform: translateX(-50%) translateY(0) rotate(1.2deg); }
+  60% { opacity: 1; transform: translateX(-50%) translateY(0) scale(.98); }
+  86%, 100% { opacity: .92; transform: translateX(-50%) translateY(8px) scale(.96); }
+}
+
+.transfer-skip { position: fixed; top: 16px; right: 16px; }
+.transfer-final {
+  position: relative; width: 100%; max-width: 320px; margin: auto 0;
+  padding: 28px 24px 24px; text-align: center; border-radius: 44px;
+  background:
+    radial-gradient(90% 55% at 50% 0%, rgba(247,192,92,.32), transparent 60%),
+    linear-gradient(165deg, rgba(255,253,248,.97), rgba(251,238,211,.95));
+  border: 1.5px solid rgba(255,255,255,.85);
+  box-shadow: 0 30px 70px rgba(90,50,15,.3), inset 0 1px 0 rgba(255,255,255,.9);
+  backdrop-filter: blur(26px) saturate(1.35); -webkit-backdrop-filter: blur(26px) saturate(1.35);
+  animation: transfer-final-in .55s cubic-bezier(.22,1.4,.36,1) both;
+}
+@keyframes transfer-final-in {
+  0% { transform: translateY(26px) scale(.94); }
+  60% { transform: translateY(-4px) scale(1.015); }
+  100% { transform: none; }
+}
+.transfer-final-line {
+  margin: 0 0 18px; color: #2b1603;
+  font-family: Sora, Inter, sans-serif; font-size: 27px; font-weight: 800;
+  text-shadow: 0 1px 0 rgba(255,255,255,.8), 0 0 22px rgba(255,248,230,.95);
+}
+
+/* Demo freeze for screenshots: pause every scene animation at an offset. */
+.transfer-frozen .transfer-stage,
+.transfer-frozen .transfer-stage * {
+  animation-delay: var(--transfer-freeze) !important;
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .transfer-stage, .transfer-stage * { animation: none !important; }
+}

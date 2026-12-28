@@ -11,6 +11,8 @@ import {
 import { decideCard, markClaimed, readMarkers, snoozeCard } from '../lib/claimCard.js';
 import { deviceFingerprint } from '../lib/fingerprint.js';
 import ClaimCard from './ClaimCard.jsx';
+import TransferAnimation from './TransferAnimation.jsx';
+import { TRANSFER_MS, demoFrameOffset, skipTransfer, transferPhaseFor } from '../lib/transfer.js';
 
 // Preview helper: ?claimDemo=card|accepted|already|full|form
 function demoState() {
@@ -18,6 +20,20 @@ function demoState() {
     return new URLSearchParams(window.location.search).get('claimDemo');
   } catch {
     return null;
+  }
+}
+function demoFrame() {
+  try {
+    return new URLSearchParams(window.location.search).get('frame');
+  } catch {
+    return null;
+  }
+}
+function prefersReducedMotion() {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
   }
 }
 
@@ -36,6 +52,13 @@ export default function FreeChaiClaim() {
   });
   const [sending, setSending] = useState(false);
   const [cardOpen, setCardOpen] = useState(demo === 'card');
+  const [transferPhase, setTransferPhase] = useState(() => {
+    if (demo === 'transfer') {
+      return demoFrame() === 'final' ? 'done' : 'playing';
+    }
+    if (demo === 'accepted') return 'done';
+    return null;
+  });
   const [alreadyClaimed, setAlreadyClaimed] = useState(demo === 'already');
   const [honeypot, setHoneypot] = useState('');
   const formStartedAt = useRef(Date.now());
@@ -82,6 +105,12 @@ export default function FreeChaiClaim() {
     };
   }, [demo]);
 
+  useEffect(() => {
+    if (transferPhase !== 'playing' || demo === 'transfer') return undefined;
+    const timer = setTimeout(() => setTransferPhase('done'), TRANSFER_MS);
+    return () => clearTimeout(timer);
+  }, [transferPhase, demo]);
+
   async function onSubmit(e) {
     e.preventDefault();
     const check = validateClaim(form);
@@ -104,6 +133,11 @@ export default function FreeChaiClaim() {
             fillMs: Date.now() - formStartedAt.current,
           });
       setOutcome(result);
+      const phase = transferPhaseFor(result, prefersReducedMotion());
+      if (phase) {
+        setCardOpen(false);
+        setTransferPhase(phase);
+      }
       if (result.kind === 'accepted' || result.kind === 'already_claimed') {
         setAlreadyClaimed(true);
         markClaimed();
@@ -122,7 +156,7 @@ export default function FreeChaiClaim() {
   }
 
   const showForm = offerAvailable === true && !alreadyClaimed && outcome?.kind !== 'accepted';
-  const showStatus = Boolean(outcome) && !cardOpen;
+  const showStatus = Boolean(outcome) && !cardOpen && !transferPhase;
 
   return (
     <>
@@ -196,17 +230,12 @@ export default function FreeChaiClaim() {
           }}
         />
       )}
-      {cardOpen && outcome?.kind === 'accepted' && (
-        <ClaimCard
-          outcome={outcome}
-          form={form}
-          setForm={setForm}
-          fieldError={fieldError}
-          sending={sending}
-          honeypot={honeypot}
-          setHoneypot={setHoneypot}
-          onSubmit={onSubmit}
-          onClose={() => setCardOpen(false)}
+      {transferPhase && (
+        <TransferAnimation
+          phase={transferPhase}
+          freezeAt={demo === 'transfer' ? demoFrameOffset(demoFrame()) ?? null : null}
+          onSkip={() => setTransferPhase((phase) => skipTransfer(phase))}
+          onDone={() => setTransferPhase(null)}
         />
       )}
     </>
