@@ -1,6 +1,7 @@
 import { CLAIM_AMOUNT_INR } from '../lib/chaiClaim.js';
 
-// Design 1 only: floating transparent kulhad orb, kept deliberately short.
+// Floating transparent kulhad orb card, three short stages:
+// offer (details visible; field tap -> instruction) -> explore -> form (after 100%).
 function Steam() {
   return (
     <span className="claim-steam" aria-hidden="true">
@@ -30,33 +31,17 @@ function Kulhad() {
   );
 }
 
-export function ClaimConditions({ conditions, onGoChai, onGoReceipt }) {
-  const { chai, receipt } = conditions;
-  return (
-    <div className="claim-conditions">
-      <button type="button" className={`claim-cond${chai.done ? ' done' : ''}`} onClick={onGoChai}>
-        <span>☕ 5 chai gino</span>
-        <span className="claim-cond-state">{chai.done ? '✓' : `${chai.progress}/${chai.goal}`}</span>
-      </button>
-      <button type="button" className={`claim-cond${receipt.done ? ' done' : ''}`} onClick={onGoReceipt}>
-        <span>🧾 Receipt share karo</span>
-        <span className="claim-cond-state">{receipt.done ? '✓' : '○'}</span>
-      </button>
-    </div>
-  );
-}
-
 export default function ClaimCard({
+  stage = 'form',
   outcome, form, setForm, fieldError, sending,
   honeypot, setHoneypot, onSubmit, onClose,
-  conditions, justUnlocked, onGoChai, onGoReceipt,
+  onFieldFocus, onStartExploring,
 }) {
-  const locked = conditions && !conditions.unlocked;
   const accepted = outcome?.kind === 'accepted';
 
   return (
     <div className="claim-overlay" role="dialog" aria-modal="true" aria-label="Free chai claim">
-      <div className="claim-card claim-design-1">
+      <div className={`claim-card claim-design-1${stage === 'instruction' ? ' claim-card-small' : ''}`} key={stage}>
         <button type="button" aria-label="Close" onClick={onClose} className="claim-cut">×</button>
         <span className="claim-sparks" aria-hidden="true"><i /><i /><i /><i /><i /><i /></span>
         <div className="claim-orb-art" aria-hidden="true">
@@ -74,11 +59,15 @@ export default function ClaimCard({
             <p className="claim-sub">{outcome.message}</p>
             <button type="button" onClick={onClose} className="claim-submit">Done</button>
           </div>
+        ) : stage === 'instruction' ? (
+          <div className="claim-stage">
+            <p className="claim-instruction">Explore the full website, then claim ☕</p>
+            <button type="button" onClick={onStartExploring} className="claim-submit">
+              Start exploring
+            </button>
+          </div>
         ) : (
           <form onSubmit={onSubmit} noValidate className="claim-form">
-            {conditions && (
-              <ClaimConditions conditions={conditions} onGoChai={onGoChai} onGoReceipt={onGoReceipt} />
-            )}
             <input
               type="text" name="website" value={honeypot}
               onChange={(e) => setHoneypot(e.target.value)}
@@ -86,22 +75,21 @@ export default function ClaimCard({
               style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
             />
             <input
-              id="card-mobile" aria-label="Mobile number" value={form.mobile} disabled={locked}
+              id="card-mobile" aria-label="Mobile number" value={form.mobile}
+              onFocus={stage === 'offer' ? onFieldFocus : undefined}
               inputMode="tel" autoComplete="tel" placeholder="Mobile number"
               onChange={(e) => setForm({ ...form, mobile: e.target.value })}
             />
             <input
-              id="card-upi" aria-label="UPI id" value={form.upiId} disabled={locked}
+              id="card-upi" aria-label="UPI id" value={form.upiId}
+              onFocus={stage === 'offer' ? onFieldFocus : undefined}
               autoComplete="off" placeholder="UPI id"
               onChange={(e) => setForm({ ...form, upiId: e.target.value })}
             />
             {fieldError && <p className="claim-error" role="alert">{fieldError.error}</p>}
             {outcome && <p className="claim-error" role="alert">{outcome.message}</p>}
-            <button
-              type="submit" disabled={sending || locked}
-              className={`claim-submit${locked ? ' locked' : ''}${justUnlocked ? ' just-unlocked' : ''}`}
-            >
-              {sending ? 'Claiming…' : locked ? `🔒 Claim ₹${CLAIM_AMOUNT_INR}` : `Claim ₹${CLAIM_AMOUNT_INR}`}
+            <button type="submit" disabled={sending} className="claim-submit">
+              {sending ? 'Claiming…' : `Claim ₹${CLAIM_AMOUNT_INR}`}
             </button>
           </form>
         )}

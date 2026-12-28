@@ -732,30 +732,61 @@ input[type='range'] {
   .transfer-stage, .transfer-stage * { animation: none !important; }
 }
 
-/* Claim conditions: 5 chai + receipt share, then unlock */
-.claim-conditions { display: grid; gap: 8px; margin-bottom: 4px; }
-.claim-cond {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  width: 100%; min-height: 44px; padding: 8px 16px; border-radius: 999px;
-  font-size: 15px; font-weight: 800; color: #2b1603; text-align: left;
-  background: rgba(255,255,255,.72);
-  border: 1.5px solid rgba(146,96,32,.35);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  transition: transform .12s ease, background .2s ease, border-color .2s ease;
+/* Explore gate: instruction card + side green % tracker */
+.claim-stage { margin-top: 16px; display: grid; gap: 12px; }
+.claim-card-small { max-width: 340px; }
+.claim-instruction {
+  margin: 0; padding: 14px 16px; border-radius: 24px;
+  font-size: 17px; font-weight: 800; line-height: 1.4; color: #2b1603;
+  background: rgba(255,253,248,.62);
+  border: 1px solid rgba(255,255,255,.8);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 10px 28px rgba(90,50,15,.10);
+  backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  text-shadow: 0 1px 0 rgba(255,255,255,.75);
 }
-.claim-cond:hover { transform: translateY(-1px); background: rgba(255,255,255,.92); }
-.claim-cond.done { background: rgba(226,240,226,.88); border-color: rgba(63,138,79,.55); color: #1e4d2a; }
-.claim-cond-state { font-weight: 900; color: #8a4500; }
-.claim-cond.done .claim-cond-state { color: #2f6b3c; }
-.claim-submit.locked, .claim-locked-btn { opacity: .55; filter: saturate(.55); }
-.claim-submit.just-unlocked, .claim-just-unlocked {
-  animation: claim-unlock-glow 1.5s ease both;
+.explore-section-pct { color: #2f6b3c; font-weight: 900; }
+.explore-tracker {
+  position: fixed; right: 14px; top: 50%; z-index: 45;
+  width: 64px; height: 64px; padding: 0; border-radius: 999px;
+  transform: translateY(-50%);
+  background: linear-gradient(165deg, rgba(255,253,248,.78), rgba(226,240,226,.72));
+  border: 1.5px solid rgba(255,255,255,.85);
+  box-shadow: 0 14px 34px rgba(30,77,42,.28), inset 0 1px 0 rgba(255,255,255,.95), 0 0 22px rgba(95,174,110,.35);
+  backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  animation: explore-tracker-in .5s cubic-bezier(.22,1.4,.36,1) both;
+  cursor: pointer;
 }
-@keyframes claim-unlock-glow {
-  0% { box-shadow: 0 0 0 0 rgba(240,168,50,.0); transform: scale(1); }
-  35% { box-shadow: 0 0 34px 10px rgba(240,168,50,.85); transform: scale(1.035); }
-  100% { box-shadow: 0 10px 24px rgba(201,123,18,.4); transform: scale(1); }
+@keyframes explore-tracker-in {
+  from { opacity: 0; transform: translateY(-50%) translateX(26px) scale(.8); }
+  to { opacity: 1; transform: translateY(-50%) translateX(0) scale(1); }
 }
+.explore-tracker svg { width: 64px; height: 64px; transform: rotate(-90deg); display: block; }
+.explore-ring-bg { fill: none; stroke: rgba(63,138,79,.18); stroke-width: 6; }
+.explore-ring-fill {
+  fill: none; stroke: #3f8a4f; stroke-width: 6; stroke-linecap: round;
+  filter: drop-shadow(0 0 5px rgba(63,138,79,.65));
+  transition: stroke-dasharray .45s ease;
+}
+.explore-tracker-text {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-family: Sora, Inter, sans-serif; font-size: 15px; font-weight: 900; color: #1e4d2a;
+  text-shadow: 0 1px 0 rgba(255,255,255,.85);
+}
+.explore-tracker.done {
+  background: linear-gradient(165deg, rgba(226,240,226,.92), rgba(190,228,198,.88));
+  animation: explore-done-pulse 1s ease both;
+}
+.explore-tracker.done .explore-tracker-text { font-size: 26px; color: #2f6b3c; }
+@keyframes explore-done-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(95,174,110,.65); transform: translateY(-50%) scale(1); }
+  45% { box-shadow: 0 0 0 22px rgba(95,174,110,0); transform: translateY(-50%) scale(1.14); }
+  100% { box-shadow: 0 14px 34px rgba(30,77,42,.28), 0 0 26px rgba(95,174,110,.5); transform: translateY(-50%) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .explore-tracker, .explore-tracker.done { animation: none; }
+  .explore-ring-fill { transition: none; }
+}
+
 @media (max-width: 639px) {
   .claim-overlay { align-items: center; padding: 10px; }
   .claim-card { max-height: calc(100dvh - 20px); overflow-y: auto; padding: 14px 16px 16px; }

@@ -28,7 +28,6 @@ import {
 } from './lib/chaiStore.js';
 import { playChaiAdded, playClink, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
 import { downloadReceiptImage, shareReceiptImage } from './lib/receiptImage.js';
-import { markReceiptDone, readReceiptDone } from './lib/claimConditions.js';
 
 const DATA_KEY = 'chai-lover:data:v1';
 const SETTINGS_KEY = 'chai-lover:settings:v1';
@@ -62,7 +61,6 @@ export default function App() {
   const [burstKey, setBurstKey] = useState(0);
   const [toast, setToast] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
-  const [receiptDone, setReceiptDone] = useState(() => readReceiptDone());
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [line] = useState(() => randomLine());
   const [reducedMotion, setReducedMotion] = useState(
@@ -189,10 +187,6 @@ export default function App() {
   const handleShareReceipt = async () => {
     try {
       const result = await shareReceiptImage(receiptData());
-      if (result === 'downloaded' || result === 'shared') {
-        markReceiptDone();
-        setReceiptDone(true);
-      }
       if (result === 'downloaded') showToast('Receipt image downloaded. Send it anywhere.');
       if (result === 'shared') showToast('Receipt shared.');
     } catch {
@@ -203,8 +197,6 @@ export default function App() {
   const handleDownloadReceipt = async () => {
     try {
       await downloadReceiptImage(receiptData());
-      markReceiptDone();
-      setReceiptDone(true);
       showToast('Receipt image downloaded.');
     } catch {
       showToast('Could not create the receipt image in this browser.');
@@ -259,7 +251,7 @@ export default function App() {
 
       <main className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
         {/* Hero */}
-        <section className="grid items-center gap-6 pt-8 lg:grid-cols-[1fr_1.15fr] lg:pt-12">
+        <section data-explore="hero" className="grid items-center gap-6 pt-8 lg:grid-cols-[1fr_1.15fr] lg:pt-12">
           <div>
             <p className="eyebrow">Your daily chai counter</p>
             <h1 className="mt-3 font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
@@ -311,7 +303,7 @@ export default function App() {
         </section>
 
         {/* Counter + receipt */}
-        <section id="counter" className="reveal scroll-mt-24 pt-12">
+        <section id="counter" data-explore="counter" className="reveal scroll-mt-24 pt-12">
           <p className="eyebrow">Today&apos;s counter</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">One tap per cup</h2>
 
@@ -526,7 +518,7 @@ export default function App() {
         </section>
 
         {/* Health */}
-        <section id="health" className="reveal scroll-mt-24 pt-14">
+        <section id="health" data-explore="health" className="reveal scroll-mt-24 pt-14">
           <p className="eyebrow">Chai and your body</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">
             What {todayCount === 0 ? 'your chai' : `${todayCount} cup${todayCount === 1 ? '' : 's'}`} means today
@@ -643,7 +635,7 @@ export default function App() {
         </section>
 
         {/* Customize */}
-        <section id="customize" className="reveal scroll-mt-24 pt-14">
+        <section id="customize" data-explore="customize" className="reveal scroll-mt-24 pt-14">
           <p className="eyebrow">Make it yours</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">Customize</h2>
 
@@ -832,10 +824,10 @@ export default function App() {
           </div>
         </section>
 
-        <FreeChaiClaim todayCount={todayCount} receiptDone={receiptDone} />
+        <FreeChaiClaim />
 
         {/* FAQ */}
-        <section className="reveal pt-14">
+        <section data-explore="faq" className="reveal pt-14">
           <p className="eyebrow">Questions</p>
           <h2 className="mt-2 font-display text-3xl font-bold tracking-tight">Good to know</h2>
           <div className="card mt-6 divide-y" style={{ borderColor: 'var(--border)' }}>

@@ -43,8 +43,16 @@ npm run build   # production build into docs/ for GitHub Pages
 
 A limited number of new users can claim ₹10 for a free chai; the cap
 and remaining count are not shown publicly. A first-time visitor
-sees a transparent glass card with the claim form and a close (×) button;
-closing snoozes it for 7 days, claiming removes it for good on that device.
+sees a transparent glass card with the mobile/UPI form and a close (×)
+button; closing snoozes it for 7 days, claiming removes it for good on
+that device. Tapping a form field first shows "Explore the full
+website, then claim": a green % ring at the side tracks real exploring
+(scroll depth + main sections seen + at least 25s with the tab visible,
+so a fast scroll alone cannot finish), and at 100% the claim card
+returns with the form unlocked. The explore gate is client-side — its
+job is making people see the website; the server layers below are what
+stop duplicate claims. Once the cap is reached the card, ring and form
+all disappear and the site runs as normal.
 
 One claim per person, enforced atomically in the database so a sixth claim
 can never slip in. Anti-repeat layers, all server-side: unique mobile
