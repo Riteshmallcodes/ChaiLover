@@ -388,14 +388,27 @@ export default function App() {
               </fieldset>
 
               <div className="mt-6 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleAdd}
-                  disabled={atLimit}
-                  className="btn-primary min-h-[60px] flex-1 px-8 font-display text-xl sm:flex-none sm:px-12"
-                >
-                  {atLimit ? 'Limit complete' : '+1 Chai'}
-                </button>
+                <span className="chai-add-wrap flex-1 sm:flex-none">
+                  <button
+                    type="button"
+                    onClick={handleAdd}
+                    disabled={atLimit}
+                    className={`btn-primary min-h-[60px] w-full px-8 font-display text-xl sm:px-12${burstKey > 0 ? ' chai-add-pop' : ''}`}
+                    key={burstKey}
+                  >
+                    {atLimit ? 'Limit complete' : '+1 Chai'}
+                  </button>
+                  {burstKey > 0 && !reducedMotion && (
+                    <span className="chai-burst" key={`burst-${burstKey}`} aria-hidden="true">
+                      <span className="chai-burst-ring" />
+                      <span className="chai-burst-plus">+1 ☕</span>
+                      {[-64, -42, -20, 0, 22, 44, 66].map((x, i) => (
+                        <i key={x} style={{ '--bx': `${x}px`, '--by': `${-58 - (i % 3) * 22}px`, animationDelay: `${i * 0.03}s` }} />
+                      ))}
+                      <span className="chai-burst-steam"><i /><i /><i /></span>
+                    </span>
+                  )}
+                </span>
                 <button
                   type="button"
                   onClick={handleUndo}
