@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TapriCanvas from './components/TapriCanvas.jsx';
 import FreeChaiClaim from './components/FreeChaiClaim.jsx';
+import PourAnimation from './components/PourAnimation.jsx';
 import {
   CHAI_TYPES,
   CUP_SIZES,
@@ -26,7 +27,7 @@ import {
   totals,
   undoChai,
 } from './lib/chaiStore.js';
-import { playChaiAdded, playClink, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
+import { playChaiAdded, playClink, playPourScene, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
 import { downloadReceiptImage, shareReceiptImage } from './lib/receiptImage.js';
 
 const DATA_KEY = 'chai-lover:data:v1';
@@ -59,6 +60,8 @@ export default function App() {
   const [settings, setSettings] = useState(() => normalizeSettings(loadJson(SETTINGS_KEY, {})));
   const [today, setToday] = useState(() => dateKey());
   const [burstKey, setBurstKey] = useState(0);
+  const [pourKey, setPourKey] = useState(0);
+  const pourTimer = useRef(null);
   const [toast, setToast] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [musicPlaying, setMusicPlaying] = useState(false);
@@ -148,7 +151,15 @@ export default function App() {
     setState((prev) => addChai(prev, settings.type, dateKey()));
     setToday(dateKey());
     setBurstKey((k) => k + 1);
-    playChaiAdded(settings.muted);
+    if (reducedMotion) {
+      playChaiAdded(settings.muted);
+    } else {
+      // Original 10s pour scene; overlay blocks touch until it ends.
+      setPourKey((k) => k + 1);
+      playPourScene(settings.muted);
+      window.clearTimeout(pourTimer.current);
+      pourTimer.current = window.setTimeout(() => setPourKey(0), 10000);
+    }
     if (todayCount + 1 === DAILY_LIMIT) {
       showToast('That is 15 cups — today\'s limit is complete. See you tomorrow.');
     } else if (todayCount + 1 === settings.goal) {
@@ -398,17 +409,7 @@ export default function App() {
                   >
                     {atLimit ? 'Limit complete' : '+1 Chai'}
                   </button>
-                  {burstKey > 0 && !reducedMotion && (
-                    <span className="chai-burst" key={`burst-${burstKey}`} aria-hidden="true">
-                      <span className="chai-burst-ring" />
-                      <span className="chai-burst-plus">+1 ☕</span>
-                      {[-64, -42, -20, 0, 22, 44, 66].map((x, i) => (
-                        <i key={x} style={{ '--bx': `${x}px`, '--by': `${-58 - (i % 3) * 22}px`, animationDelay: `${i * 0.03}s` }} />
-                      ))}
-                      <span className="chai-burst-steam"><i /><i /><i /></span>
-                    </span>
-                  )}
-                </span>
+                                  </span>
                 <button
                   type="button"
                   onClick={handleUndo}
@@ -838,6 +839,7 @@ export default function App() {
         </section>
 
         <FreeChaiClaim />
+        <PourAnimation pourKey={pourKey} />
 
         {/* FAQ */}
         <section data-explore="faq" className="reveal pt-14">

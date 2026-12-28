@@ -61,6 +61,48 @@ export function playChaiAdded(muted) {
   playWhistle(false);
 }
 
+/**
+ * 10-second pour scene sound: original synthesized chai dhun (no copyrighted
+ * song) timed to the animation, pour noise while chai flows, clink at end.
+ * Background music ducks low underneath and comes back after.
+ */
+export function playPourScene(muted) {
+  if (muted) return;
+  const ac = audioContext();
+  if (!ac) return;
+  if (music && ctx) {
+    const target = music.master.gain.value;
+    music.master.gain.cancelScheduledValues(ac.currentTime);
+    music.master.gain.linearRampToValueAtTime(target * 0.25, ac.currentTime + 0.6);
+    music.master.gain.setValueAtTime(target * 0.25, ac.currentTime + 9.2);
+    music.master.gain.linearRampToValueAtTime(target, ac.currentTime + 10.2);
+  }
+  // Pour noise 2.4s -> 7s, band-passed like liquid into clay.
+  const src = ac.createBufferSource();
+  src.buffer = noiseBuffer(ac, 2);
+  src.loop = true;
+  const filter = ac.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(700, ac.currentTime + 2.4);
+  filter.frequency.linearRampToValueAtTime(1250, ac.currentTime + 6.8);
+  const amp = ac.createGain();
+  amp.gain.setValueAtTime(0, ac.currentTime + 2.4);
+  amp.gain.linearRampToValueAtTime(0.05, ac.currentTime + 3);
+  amp.gain.setValueAtTime(0.05, ac.currentTime + 6.6);
+  amp.gain.linearRampToValueAtTime(0, ac.currentTime + 7.2);
+  src.connect(filter).connect(amp).connect(ac.destination);
+  src.start(ac.currentTime + 2.4);
+  src.stop(ac.currentTime + 7.4);
+  // Cheerful original dhun, one phrase across the 10 seconds.
+  const notes = [392, 440, 523.25, 587.33, 523.25, 440, 392, 440, 493.88, 587.33, 659.25, 587.33, 523.25, 440];
+  notes.forEach((freq, i) => {
+    tone({ freq, type: 'triangle', start: 0.4 + i * 0.62, duration: 0.58, gain: 0.045 });
+    tone({ freq: freq / 2, type: 'sine', start: 0.4 + i * 0.62, duration: 0.58, gain: 0.02 });
+  });
+  playClink(false);
+  tone({ freq: 2093, duration: 0.3, gain: 0.04, start: 8.6 });
+}
+
 // ---------------------------------------------------------------------------
 // Background ambience. Four gentle synthesized scenes plus silence.
 // A master gain keeps everything quiet; volume is user controlled.
