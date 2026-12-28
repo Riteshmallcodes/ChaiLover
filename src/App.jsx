@@ -28,7 +28,10 @@ import {
   undoChai,
 } from './lib/chaiStore.js';
 import { playChaiAdded, playClink, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
-import { downloadReceiptImage, shareReceiptImage } from './lib/receiptImage.js';
+import { createReceiptImage, downloadReceiptImage, shareReceiptImage } from './lib/receiptImage.js';
+import { pickRandomDesign } from './lib/receiptDesigns.js';
+import ChaiCamera from './components/ChaiCamera.jsx';
+import ReceiptPreview from './components/ReceiptPreview.jsx';
 
 const DATA_KEY = 'chai-lover:data:v1';
 const SETTINGS_KEY = 'chai-lover:settings:v1';
@@ -61,6 +64,13 @@ export default function App() {
   const [today, setToday] = useState(() => dateKey());
   const [burstKey, setBurstKey] = useState(0);
   const [pouring, setPouring] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [receiptUrl, setReceiptUrl] = useState(null);
+  const [receiptPhoto, setReceiptPhoto] = useState(null);
+  // One of twenty built-in receipt designs, chosen at random for every
+  // new receipt. The user never has to pick or customise anything.
+  const [receiptDesign, setReceiptDesign] = useState(() => pickRandomDesign());
+  const receiptUrlRef = useRef(null);
   const [toast, setToast] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [musicPlaying, setMusicPlaying] = useState(false);
@@ -177,7 +187,7 @@ export default function App() {
     showToast('All chai history cleared. Fresh kettle, fresh start.');
   };
 
-  const receiptData = () => ({
+  const receiptData = (photo = receiptPhoto, design = receiptDesign) => ({
     name: settings.name,
     dateLabel: today,
     rows: CHAI_TYPES.map((t) => ({
@@ -191,7 +201,41 @@ export default function App() {
     mood: moodFor(todayCount),
     streakDays,
     goal: settings.goal,
+    photo,
+    design,
   });
+
+  // After the pour animation the little camera opens. A photo goes on the
+  // receipt card; closing the camera makes the same card without a photo.
+  const handlePourDone = () => {
+    setPouring(false);
+    setReceiptDesign((prev) => pickRandomDesign(prev.id));
+    setCameraOpen(true);
+  };
+
+  const showReceiptCard = async (photo, design) => {
+    try {
+      const blob = await createReceiptImage(receiptData(photo, design));
+      if (receiptUrlRef.current) URL.revokeObjectURL(receiptUrlRef.current);
+      const url = URL.createObjectURL(blob);
+      receiptUrlRef.current = url;
+      setReceiptUrl(url);
+    } catch {
+      showToast('Could not create the receipt image in this browser.');
+    }
+  };
+
+  const handleCameraPhoto = (photo) => {
+    setReceiptPhoto(photo);
+    setCameraOpen(false);
+    showReceiptCard(photo, receiptDesign);
+  };
+
+  const handleCameraClose = () => {
+    setReceiptPhoto(null);
+    setCameraOpen(false);
+    showReceiptCard(null, receiptDesign);
+  };
 
   const handleShareReceipt = async () => {
     try {
@@ -854,6 +898,10 @@ export default function App() {
               q="How do I send my receipt to someone?"
               a="Tap Share image. On a phone it opens your share sheet so you can send the receipt picture straight to WhatsApp or Instagram. Where sharing is not supported, the same button downloads the PNG instead — Download PNG always saves it to your device."
             />
+            <Faq
+              q="What happens to my photo?"
+              a="After each chai, a small camera opens so you can put your photo on the receipt card. The photo is processed only in your browser and never uploaded anywhere. Close the camera and the receipt is made without a photo. Every receipt takes one of twenty designs at random."
+            />
           </div>
         </section>
       </main>
@@ -873,8 +921,21 @@ export default function App() {
 
       {pouring && (
         <Suspense fallback={null}>
-          <ChaiPourAnimation muted={settings.muted} onDone={() => setPouring(false)} />
+          <ChaiPourAnimation muted={settings.muted} onDone={handlePourDone} />
         </Suspense>
+      )}
+
+      {cameraOpen && (
+        <ChaiCamera onPhoto={handleCameraPhoto} onClose={handleCameraClose} />
+      )}
+
+      {receiptUrl && (
+        <ReceiptPreview
+          imageUrl={receiptUrl}
+          onShare={handleShareReceipt}
+          onDownload={handleDownloadReceipt}
+          onClose={() => setReceiptUrl(null)}
+        />
       )}
 
       {toast && (

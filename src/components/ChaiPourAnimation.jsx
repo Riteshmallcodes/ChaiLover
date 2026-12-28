@@ -24,8 +24,11 @@ import { loadPourSong, playChaiPour, playPourSong } from '../lib/sound.js';
 export const POUR_DURATION_MS = 10000;
 
 // Anchor points inside the cutout images, as fractions of their size.
+// The spout point is the measured mouth of the kettle cutout (its tip sits
+// at x≈0.99, y≈0.41 of the 660×638 image) — the stream starts a touch
+// inside that mouth so it always leaves the metal, never the air beside it.
 const KETTLE_ANCHOR = { x: 0.42, y: 0.55 };
-const KETTLE_SPOUT = { x: 0.985, y: 0.337 };
+const KETTLE_SPOUT = { x: 0.972, y: 0.414 };
 const KULHAD_MOUTH = { x: 0.5, y: 0.28, rx: 0.415, ry: 0.165 };
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -41,39 +44,74 @@ function ellipse(ctx, x, y, rx, ry, color) {
   ctx.fill();
 }
 
+// The chai stream: a tapered ribbon of liquid, thin where it leaves the
+// spout mouth and a little wider where gravity has stretched it into the
+// kulhad, with a gentle travelling wave. It is drawn as one filled shape
+// (not a stroked line with beads on it), so it reads as pouring chai.
 function drawStream(ctx, from, to, width, alpha, t) {
   if (width <= 0.2 || alpha <= 0) return;
-  const ctrl = { x: (from.x + to.x) / 2 + 22, y: from.y + (to.y - from.y) * 0.34 };
-  const layers = [
-    { w: width, color: `rgba(146,82,18,${0.92 * alpha})` },
-    { w: width * 0.66, color: `rgba(205,128,36,${0.96 * alpha})` },
-    { w: width * 0.32, color: `rgba(255,206,128,${0.96 * alpha})` },
-  ];
-  ctx.save();
-  ctx.lineCap = 'round';
-  // A soft shadow under the stream gives it depth against the page.
-  ctx.beginPath();
-  ctx.moveTo(from.x + 3, from.y + 4);
-  ctx.quadraticCurveTo(ctrl.x + 3, ctrl.y + 4, to.x + 3, to.y + 4);
-  ctx.strokeStyle = `rgba(60,32,4,${0.18 * alpha})`;
-  ctx.lineWidth = width * 1.15;
-  ctx.stroke();
-  layers.forEach(({ w, color }) => {
-    ctx.beginPath();
-    ctx.moveTo(from.x, from.y);
-    ctx.quadraticCurveTo(ctrl.x, ctrl.y, to.x, to.y);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = w;
-    ctx.stroke();
-  });
-  // Bright droplets racing down the stream.
-  for (let i = 0; i < 16; i += 1) {
-    const p = (t * 2 + i / 16) % 1;
+  // The stream first travels out along the spout's direction, then bends
+  // down into the mouth of the kulhad.
+  const ctrl = {
+    x: from.x + (to.x - from.x) * 0.58 + Math.sin(t * 7) * width * 0.22,
+    y: from.y + (to.y - from.y) * 0.1,
+  };
+  const pointAt = (p) => {
     const q = 1 - p;
-    const x = q * q * from.x + 2 * q * p * ctrl.x + p * p * to.x;
-    const y = q * q * from.y + 2 * q * p * ctrl.y + p * p * to.y;
-    ellipse(ctx, x, y, width * 0.2, width * 0.32, `rgba(255,234,186,${0.9 * alpha})`);
-  }
+    return {
+      x: q * q * from.x + 2 * q * p * ctrl.x + p * p * to.x,
+      y: q * q * from.y + 2 * q * p * ctrl.y + p * p * to.y,
+      dx: 2 * q * (ctrl.x - from.x) + 2 * p * (to.x - ctrl.x),
+      dy: 2 * q * (ctrl.y - from.y) + 2 * p * (to.y - ctrl.y),
+    };
+  };
+  // Half-width along the stream: pinched at the spout, fuller at the fall,
+  // with a soft ripple running down it.
+  const halfAt = (p) => (width * (0.3 + 0.34 * p)) * (1 + 0.07 * Math.sin(t * 16 - p * 14));
+  const ribbon = (scale, xOff) => {
+    const steps = 26;
+    const left = [];
+    const right = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const p = i / steps;
+      const pt = pointAt(p);
+      const len = Math.hypot(pt.dx, pt.dy) || 1;
+      const nx = -pt.dy / len;
+      const ny = pt.dx / len;
+      const half = halfAt(p) * scale;
+      left.push([pt.x + xOff + nx * half, pt.y + ny * half]);
+      right.push([pt.x + xOff - nx * half, pt.y - ny * half]);
+    }
+    ctx.beginPath();
+    ctx.moveTo(left[0][0], left[0][1]);
+    left.forEach(([x, y]) => ctx.lineTo(x, y));
+    right.reverse().forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.closePath();
+  };
+
+  ctx.save();
+  // Soft shadow under the stream gives it depth against the page.
+  ribbon(1.12, width * 0.32);
+  ctx.fillStyle = `rgba(60,32,4,${0.16 * alpha})`;
+  ctx.fill();
+  // The body of the chai, deeper at the spout and brighter as it falls.
+  const body = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
+  body.addColorStop(0, `rgba(150,84,20,${0.97 * alpha})`);
+  body.addColorStop(0.55, `rgba(196,120,34,${0.97 * alpha})`);
+  body.addColorStop(1, `rgba(222,152,58,${0.97 * alpha})`);
+  ribbon(1, 0);
+  ctx.fillStyle = body;
+  ctx.fill();
+  // A slim highlight running down one side, like light on moving liquid.
+  ribbon(0.34, -width * 0.16);
+  ctx.fillStyle = `rgba(255,220,160,${0.55 * alpha})`;
+  ctx.fill();
+  // A small pool where the stream meets the spout mouth, so the two are
+  // visibly joined with no gap of air between metal and chai.
+  ellipse(ctx, from.x, from.y, width * 0.42, width * 0.3, `rgba(170,98,26,${0.97 * alpha})`);
+  // Foam where it lands in the kulhad.
+  ellipse(ctx, to.x, to.y, width * 1.15, width * 0.34, `rgba(255,238,200,${0.8 * alpha})`);
+  ellipse(ctx, to.x, to.y, width * 0.62, width * 0.2, `rgba(232,170,84,${0.9 * alpha})`);
   ctx.restore();
 }
 
@@ -385,7 +423,7 @@ export default function ChaiPourAnimation({ muted, onDone }) {
               y: kettleY + dx * sin + dy * cos,
             };
             const to = { x: mouthX, y: mouthY };
-            drawStream(ctx, from, to, 11 * s * pour, pour, t);
+            drawStream(ctx, from, to, 10.5 * s * pour, pour, t);
 
             // Splash where the stream lands.
             splash.forEach((p) => {
