@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TapriCanvas from './components/TapriCanvas.jsx';
 import FreeChaiClaim from './components/FreeChaiClaim.jsx';
-import PourAnimation from './components/PourAnimation.jsx';
+const ChaiPourAnimation = lazy(() => import('./components/ChaiPourAnimation.jsx'));
 import {
   CHAI_TYPES,
   CUP_SIZES,
@@ -27,7 +27,7 @@ import {
   totals,
   undoChai,
 } from './lib/chaiStore.js';
-import { playChaiAdded, playClink, playPourScene, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
+import { playChaiAdded, playClink, setMusicVolume, startMusic, stopMusic } from './lib/sound.js';
 import { downloadReceiptImage, shareReceiptImage } from './lib/receiptImage.js';
 
 const DATA_KEY = 'chai-lover:data:v1';
@@ -60,8 +60,7 @@ export default function App() {
   const [settings, setSettings] = useState(() => normalizeSettings(loadJson(SETTINGS_KEY, {})));
   const [today, setToday] = useState(() => dateKey());
   const [burstKey, setBurstKey] = useState(0);
-  const [pourKey, setPourKey] = useState(0);
-  const pourTimer = useRef(null);
+  const [pouring, setPouring] = useState(false);
   const [toast, setToast] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [musicPlaying, setMusicPlaying] = useState(false);
@@ -120,6 +119,17 @@ export default function App() {
     return () => observer.disconnect();
   }, [reducedMotion]);
 
+  // Idle-preload the pour animation chunk so the first tap plays instantly.
+  useEffect(() => {
+    const id = window.requestIdleCallback
+      ? window.requestIdleCallback(() => { import('./components/ChaiPourAnimation.jsx'); })
+      : window.setTimeout(() => { import('./components/ChaiPourAnimation.jsx'); }, 1500);
+    return () => {
+      if (window.cancelIdleCallback) window.cancelIdleCallback(id);
+      else window.clearTimeout(id);
+    };
+  }, []);
+
   // Never leave ambience running after the page goes away.
   useEffect(() => () => stopMusic(), []);
 
@@ -153,12 +163,9 @@ export default function App() {
     setBurstKey((k) => k + 1);
     if (reducedMotion) {
       playChaiAdded(settings.muted);
-    } else {
-      // Original 10s pour scene; overlay blocks touch until it ends.
-      setPourKey((k) => k + 1);
-      playPourScene(settings.muted);
-      window.clearTimeout(pourTimer.current);
-      pourTimer.current = window.setTimeout(() => setPourKey(0), 10000);
+    } else if (!pouring) {
+      // Tillu's original 10s kettle->kulhad pour; touch locked during it.
+      setPouring(true);
     }
     if (todayCount + 1 === DAILY_LIMIT) {
       showToast('That is 15 cups — today\'s limit is complete. See you tomorrow.');
@@ -839,7 +846,7 @@ export default function App() {
         </section>
 
         <FreeChaiClaim />
-        <PourAnimation pourKey={pourKey} />
+        {pouring && (<Suspense fallback={null}><ChaiPourAnimation muted={settings.muted} onDone={() => setPouring(false)} /></Suspense>)}
 
         {/* FAQ */}
         <section data-explore="faq" className="reveal pt-14">

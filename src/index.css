@@ -916,3 +916,10 @@ input[type='range'] {
   font-family:Sora,Inter,sans-serif; font-weight:800; font-size:34px; color:#fff3d6;
   text-shadow:0 2px 18px rgba(240,168,50,.9); animation:pour-plus 10s ease both; }
 @keyframes pour-plus { 0%,72%{opacity:0;transform:translate(-50%,14px)} 82%,94%{opacity:1;transform:translate(-50%,0)} 100%{opacity:0} }
+
+/* Tillu's original pour overlay: transparent, touch locked for 10s. */
+.chai-pour-overlay {
+  position: fixed; inset: 0; z-index: 60; pointer-events: all; touch-action: none;
+  background: radial-gradient(90% 70% at 50% 45%, rgba(240,168,50,.14), rgba(34,26,18,.30) 80%);
+}
+.chai-pour-overlay canvas { display: block; }
